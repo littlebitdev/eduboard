@@ -27,7 +27,7 @@ button{font-family:inherit;cursor:pointer}
 body.teacher #teacherApp{display:flex}
 .tHead{background:var(--deep);color:#f3efe4;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:16px;white-space:nowrap}
-.tabs{display:flex;gap:6px;align-items:center;flex:1;overflow-x:auto;padding:4px 2px;min-width:200px;
+.tabs{display:flex;gap:6px;align-items:center;flex:1;overflow-x:auto;padding:4px 2px;min-width:180px;
   scrollbar-width:thin;scrollbar-color:#4c8a6d #0d3325}
 .tabs::-webkit-scrollbar{height:8px}
 .tabs::-webkit-scrollbar-track{background:#0d3325}
@@ -40,6 +40,9 @@ body.teacher #teacherApp{display:flex}
 .tab.dirty .dot{display:inline-block}
 .tabAdd{border:2px dashed rgba(255,255,255,.4);background:none;color:#e9e4d4;border-radius:999px;
   padding:6px 13px;font-size:13.5px;font-weight:700;white-space:nowrap}
+.tabMgr{border:2px solid rgba(255,255,255,.34);background:rgba(255,255,255,.08);color:#e9e4d4;border-radius:999px;
+  padding:6px 13px;font-size:13.5px;font-weight:700;white-space:nowrap}
+.tabMgr:hover{background:rgba(255,255,255,.18)}
 .tActs{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .btn{border:none;border-radius:11px;padding:9px 15px;font-size:13.5px;font-weight:800;min-height:40px}
 .btn.light{background:var(--paper);color:var(--deep)}
@@ -119,15 +122,21 @@ body.teacher #teacherApp{display:flex}
 .rEmpty{padding:26px;text-align:center;color:var(--muted);font-size:13px;line-height:1.8}
 .qAdd{display:flex;gap:8px;align-items:center;margin-top:10px;
   background:linear-gradient(180deg,#eef7f1,#e4f0e8);border:2px solid #bcd9c6;border-radius:12px;padding:9px 10px}
-.qAdd .qNum{flex:none;min-width:42px;height:36px;padding:0 9px;border-radius:9px;background:var(--green);color:#fff;
-  display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14.5px;font-variant-numeric:tabular-nums}
-.qAdd input{flex:1;min-width:0;height:36px;border:2px solid #cfe0d3;border-radius:9px;padding:0 11px;
+.qAdd .qNum{flex:none;width:66px;height:36px;padding:0 6px;border-radius:9px;border:2px solid var(--brightD);
+  background:var(--green);color:#fff;text-align:center;font-family:inherit;font-weight:800;font-size:15px;
+  font-variant-numeric:tabular-nums;cursor:text;-moz-appearance:textfield}
+.qAdd .qNum:hover{background:var(--brightD)}
+.qAdd .qNum:focus{outline:none;background:#fff;color:var(--deep);border-color:var(--green);box-shadow:0 0 0 3px rgba(31,157,85,.18)}
+.qAdd .qNum::-webkit-outer-spin-button,.qAdd .qNum::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.qAdd input[type=text]{flex:1;min-width:0;height:36px;border:2px solid #cfe0d3;border-radius:9px;padding:0 11px;
   font:inherit;font-weight:700;background:#fff;color:var(--ink)}
-.qAdd input::placeholder{color:#9aa89d;font-weight:600}
-.qAdd input:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px rgba(31,157,85,.16)}
+.qAdd input[type=text]::placeholder{color:#9aa89d;font-weight:600}
+.qAdd input[type=text]:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px rgba(31,157,85,.16)}
 .qKey{flex:none;font-size:10.5px;font-weight:800;color:var(--green);background:#fff;
   border:1.5px solid #bcd9c6;border-radius:6px;padding:3px 7px;white-space:nowrap}
-.qMsg{font-size:11.5px;font-weight:700;color:var(--brightD);margin-top:6px;min-height:18px}
+.qMsg{font-size:11.5px;font-weight:700;color:var(--muted);margin-top:6px;min-height:18px;line-height:1.5}
+.qMsg.ok{color:var(--brightD)}
+.qMsg.warn{color:var(--amberD)}
 /* 설정 */
 .setRow{margin-bottom:15px}
 .setRow label{font-size:13px;font-weight:800;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
@@ -212,6 +221,7 @@ body.student{overflow:hidden}
 .modal{position:fixed;inset:0;background:rgba(18,63,46,.5);display:none;align-items:center;justify-content:center;z-index:120;padding:16px}
 .modal.show{display:flex}
 .mCard{background:var(--card);border-radius:18px;padding:26px;width:min(460px,94vw);max-height:92vh;overflow:auto;box-shadow:0 14px 44px rgba(0,0,0,.3)}
+.mCard.wide{width:min(800px,96vw)}
 .mCard h3{font-size:17px;margin-bottom:6px}
 .mSub{font-size:12.5px;color:var(--muted);margin-bottom:14px;line-height:1.65}
 .mCard label{font-size:13px;font-weight:800;display:block;margin:12px 0 5px}
@@ -219,7 +229,8 @@ body.student{overflow:hidden}
   width:100%;padding:10px 13px;border:2px solid var(--line);border-radius:11px;font-size:14.5px;font-family:inherit;background:#fff;color:var(--ink)}
 .mCard textarea{min-height:168px;resize:vertical;line-height:1.7;font-size:13.5px}
 .mCard input:focus,.mCard textarea:focus{outline:none;border-color:var(--green)}
-.mRow{display:flex;gap:9px;justify-content:flex-end;margin-top:20px}
+.mRow{display:flex;gap:9px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
+.mRow .sp{flex:1}
 .cMsg{font-size:13.5px;line-height:1.75;color:#4a5750}
 .cMsg b{color:var(--bad)}
 .radioRow{display:flex;gap:8px;margin-top:6px}
@@ -231,6 +242,33 @@ body.student{overflow:hidden}
 .bulkTools input{width:78px;padding:7px 9px;text-align:center}
 .bPrev{margin-top:11px;font-size:12.5px;font-weight:700;color:var(--green);background:#eef7f1;border-radius:9px;padding:8px 11px;line-height:1.6}
 .bPrev.warn{background:#fdf3dc;color:var(--amberD)}
+/* 탭 관리 */
+.tListWrap{max-height:min(52vh,440px);overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fffef9;
+  scrollbar-width:thin;scrollbar-color:#9db8a6 #e6dcc6}
+.tTable{width:100%;border-collapse:collapse;font-size:13.5px}
+.tTable thead th{position:sticky;top:0;z-index:2;background:#f2ede0;font-size:11.5px;color:var(--muted);
+  font-weight:800;padding:9px 8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+.tTable td{padding:5px 8px;border-bottom:1px solid #f2ecdc;vertical-align:middle}
+.tTable tbody tr:last-child td{border-bottom:none}
+.tTable tbody tr:hover td{background:#faf6ea}
+.tTable tr.on td{background:#eef7f1}
+.tTable tr.dragging{opacity:.35}
+.tTable tr.dropBefore td{box-shadow:inset 0 3px 0 var(--bright)}
+.tTable tr.dropAfter td{box-shadow:inset 0 -3px 0 var(--bright)}
+.tTable tr.fresh td{animation:fresh 1.2s ease}
+.cDrag{width:34px}.cOrd{width:64px}.cDate{width:150px}.cCnt{width:78px}
+.dragH{display:inline-flex;align-items:center;justify-content:center;width:24px;height:26px;border-radius:7px;
+  color:#a99a80;cursor:grab;font-size:15px;letter-spacing:-2px;user-select:none}
+.dragH:hover{background:#f0e9d8;color:var(--green)}
+.dragH:active{cursor:grabbing}
+.ordBtns{display:flex;gap:3px}
+.ord{width:27px;height:24px;border:1.5px solid var(--line);background:#fff;border-radius:7px;font-size:10px;
+  color:var(--green);line-height:1;display:flex;align-items:center;justify-content:center}
+.ord:hover:not(:disabled){border-color:var(--green);background:#eef7f1}
+.ord:disabled{opacity:.3;cursor:not-allowed}
+.tCnt{font-size:12px;font-weight:800;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tNow{font-size:10px;font-weight:800;background:var(--green);color:#fff;border-radius:999px;padding:2px 7px;white-space:nowrap}
+.tDate{font-size:12.5px}
 #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--deep);color:#fff;
   padding:10px 18px;border-radius:999px;font-size:13.5px;font-weight:700;opacity:0;pointer-events:none;
   transition:opacity .25s;z-index:200;max-width:92vw;display:flex;gap:12px;align-items:center}
@@ -286,13 +324,12 @@ body.student{overflow:hidden}
         <div class="rTop">
           <div class="rStats" id="rStats"></div>
           <div class="rBtns">
-            <button class="btn ghost small" id="rAdd" title="번호를 지정해서 추가하거나 중간에 끼워 넣습니다">번호 지정 추가</button>
             <button class="btn ghost small" id="rBulk">일괄 입력</button>
             <button class="btn dangerGhost small" id="rReset">명단 초기화</button>
           </div>
         </div>
         <div class="rNote">
-          아래 입력창에 <b>이름을 치고 Enter</b>만 누르면 번호가 자동으로 붙어 추가됩니다. 입력창은 그대로 유지되니 계속 입력하세요.<br>
+          아래 입력창에 <b>이름을 치고 Enter</b>만 누르면 추가됩니다. 왼쪽 <b>초록 번호 칸도 직접 수정</b>할 수 있습니다. 이미 있는 번호를 넣으면 그 번호부터 뒤로 한 칸씩 밀리고 그 자리에 들어갑니다.<br>
           이름·번호는 표에서 눌러 바로 고칠 수 있고, <b>고유 ID로 연결되어 바꿔도 완료 기록은 유지</b>됩니다. 비활성 학생은 학생 화면에서 빠지지만 기록은 남습니다.<br>
           실제 학생 이름은 이 PC 브라우저에만 저장됩니다. GitHub 코드나 AI 대화창에 명단을 붙여넣지 마세요.
         </div>
@@ -303,7 +340,8 @@ body.student{overflow:hidden}
           </table>
         </div>
         <div class="qAdd">
-          <span class="qNum" id="qNum" title="다음 학생에게 붙을 번호">1</span>
+          <input id="qNum" class="qNum" type="number" min="1" max="999" step="1" value="1"
+                 aria-label="추가할 학생 번호" title="번호를 직접 수정하면 그 번호로 추가됩니다">
           <input id="qName" type="text" maxlength="20" autocomplete="off" spellcheck="false"
                  placeholder="이름 입력 후 Enter — 계속 입력하면 연속 추가됩니다" aria-label="학생 이름 빠른 추가">
           <span class="qKey">Enter ↵</span>
@@ -335,6 +373,11 @@ body.student{overflow:hidden}
         </select>
       </div>
       <div class="setRow"><label class="check"><input type="checkbox" id="palmChk" checked> 손바닥 등 큰 접촉면 터치 무시</label></div>
+      <div class="setRow">
+        <label>활동 탭 관리</label>
+        <button class="btn ghost small" id="goTabs" style="width:100%">탭 이름·날짜·순서·삭제 관리</button>
+        <div class="nNote">상단 [탭 관리]에서도 열 수 있습니다. 탭을 더블클릭하면 바로 관리 창이 열립니다.</div>
+      </div>
       <div class="hint">
         ① [학생 명단]에서 실제 명단을 먼저 세팅하세요 (이름 + Enter 연속 입력)<br>
         ② [학생용 화면 열기] → 새 창을 전자칠판 모니터로 이동 → 학생 창 [⛶ 전체 화면]<br>
@@ -376,14 +419,16 @@ body.student{overflow:hidden}
   <div class="mRow"><button class="btn ghost" id="mCancel">취소</button><button class="btn green" id="mCreate">만들기</button></div>
 </div></div>
 
-<div class="modal" id="aModal"><div class="mCard">
-  <h3>번호 지정 추가</h3>
-  <div class="mSub">번호를 이미 있는 번호로 정하면, 그 번호부터 뒤로 한 칸씩 밀리고 새 학생이 그 자리에 들어갑니다. 빠른 입력은 명단 표 아래 입력창(이름 + Enter)을 쓰세요.</div>
-  <label for="aName">이름</label>
-  <input id="aName" type="text" maxlength="20" placeholder="예: 김하늘">
-  <label for="aNum">번호</label>
-  <input id="aNum" type="number" min="1" max="999" step="1">
-  <div class="mRow"><button class="btn ghost" id="aCancel">취소</button><button class="btn green" id="aOk">추가</button></div>
+<div class="modal" id="tModal"><div class="mCard wide">
+  <h3>활동 탭 관리</h3>
+  <div class="mSub">제목·날짜를 바꾸면 학생용 화면에 즉시 반영되고 <b>완료 기록은 그대로 유지</b>됩니다. 순서는 왼쪽 손잡이를 끌거나 ▲▼로 바꿉니다. 삭제는 확인 후 <b>되돌리기</b>로 복구할 수 있고, 탭은 최소 1개가 남습니다.</div>
+  <div class="tListWrap">
+    <table class="tTable">
+      <thead><tr><th class="cDrag"></th><th class="cOrd">순서</th><th>활동 제목</th><th class="cDate">작업 날짜</th><th class="cCnt">완료</th><th class="cDel"></th></tr></thead>
+      <tbody id="tBody"></tbody>
+    </table>
+  </div>
+  <div class="mRow"><button class="btn ghost" id="tNew">+ 새 탭 만들기</button><span class="sp"></span><button class="btn green" id="tClose">완료</button></div>
 </div></div>
 
 <div class="modal" id="bModal"><div class="mCard">
@@ -434,7 +479,7 @@ function toast(msg,actLabel,actFn,ms){
 }
 if(!GOOD)$('fileWarn').style.display='block';
 document.addEventListener('contextmenu',e=>{if(IS_STUDENT)e.preventDefault();});
-document.addEventListener('dragstart',e=>e.preventDefault());
+document.addEventListener('dragstart',e=>{if(IS_STUDENT)e.preventDefault();});
 document.addEventListener('selectstart',e=>{if(IS_STUDENT)e.preventDefault();});
 
 /* ---------- 이름 폭 측정 + 자동 축소 배치 ---------- */
@@ -494,7 +539,7 @@ function renderGrid(el,view,interactive){
   const W=el.clientWidth,H=el.clientHeight;
   const names=view.students.map(s=>s.name);
   const g=computeGrid(names,W,H);
-  if(!g){el.innerHTML='';el.dataset.sig='';return null;}
+  if(!g){el.innerHTML='';el.dataset.sig='(none)';return null;}
   const sig=[W,H,names.join(','),g.cols,g.rows,g.font.toFixed(2),g.mode].join('|');
   if(el.dataset.sig!==sig){
     el.dataset.sig=sig;
@@ -632,7 +677,7 @@ function virtualName(i){
 }
 const S={students:[],tabs:[],works:{},marks:{},
   settings:{pct:50,cooldown:400,palm:true,activeTab:null,rosterKind:'virtual'},storageOk:true,studentCurrentTab:null};
-let db=null,queue=Promise.resolve(),view='status',freshId=null,rSig='';
+let db=null,queue=Promise.resolve(),view='status',freshId=null,rSig=null,tSig=null,freshTab=null;
 const session=rid(); let studentWin=null,connected=false,lastSeen=0;
 const lastTouch={};
 function enqueue(fn){queue=queue.then(fn).catch(e=>console.error(e));return queue;}
@@ -655,28 +700,30 @@ function putMany(pairs){return new Promise((res,rej)=>{
 function getAll(store){return new Promise((res,rej)=>{
   const rq=db.transaction(store,'readonly').objectStore(store).getAll();
   rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error);});}
-function replaceRosterAndMarks(){return new Promise((res,rej)=>{
-  const tx=db.transaction(['students','marks','works','settings'],'readwrite');
+function persistAll(){return new Promise((res,rej)=>{
+  const tx=db.transaction(['students','tabs','works','marks','settings'],'readwrite');
   const ss=tx.objectStore('students'); ss.clear(); S.students.forEach(s=>ss.put(s));
+  const ts=tx.objectStore('tabs'); ts.clear(); S.tabs.forEach(t=>ts.put(t));
+  const ws=tx.objectStore('works'); ws.clear(); Object.values(S.works).forEach(w=>ws.put(w));
   const ms=tx.objectStore('marks'); ms.clear();
   Object.values(S.marks).forEach(m=>Object.values(m).forEach(r=>ms.put(r)));
-  const ws=tx.objectStore('works'); Object.values(S.works).forEach(w=>ws.put(w));
   tx.objectStore('settings').put({key:'app',value:S.settings});
   tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); tx.onabort=()=>rej(tx.error||new Error('트랜잭션 중단'));});}
+function saveAll(){enqueue(async()=>{try{await persistAll();storageOkAgain();}catch(e){storageFail(e);}});}
 async function saveSettings(){await putMany([['settings',{key:'app',value:S.settings}]]);}
 function storageFail(e){S.storageOk=false;$('storeWarn').style.display='block';console.error(e);}
 function storageOkAgain(){if(!S.storageOk){S.storageOk=true;$('storeWarn').style.display='none';}}
 $('storeRetry').addEventListener('click',async()=>{
   try{
     if(!db)db=await openDB();
-    await replaceRosterAndMarks();
-    await putMany(S.tabs.map(t=>['tabs',t]));
+    await persistAll();
     storageOkAgain();toast('임시 저장이 정상으로 돌아왔습니다.');renderTeacher();
   }catch(e){storageFail(e);toast('여전히 저장할 수 없습니다. 시크릿 창/브라우저 데이터 설정을 확인하세요.');}
 });
 
 const activeStudents=()=>S.students.filter(s=>s.active).sort((a,b)=>a.number-b.number);
 const sortedStudents=()=>S.students.slice().sort((a,b)=>a.number-b.number);
+const sortedTabs=()=>S.tabs.slice().sort((a,b)=>a.order-b.order);
 const nextNumber=()=>S.students.reduce((a,s)=>Math.max(a,s.number),0)+1;
 const curTab=()=>S.tabs.find(t=>t.id===S.settings.activeTab)||S.tabs[0];
 const curWork=()=>{const t=curTab();return t?S.works[t.workId]:null;};
@@ -691,7 +738,7 @@ function buildView(forStudent){
   const v={tabId:t.id,title:t.title,date:t.date,students:list,done,total:list.length,
     pct:S.settings.pct,palm:S.settings.palm,rev:w.revision};
   if(forStudent){
-    v.tabs=S.tabs.slice().sort((a,b)=>a.order-b.order).map(x=>{
+    v.tabs=sortedTabs().map(x=>{
       const xm=S.marks[x.workId]||{};
       return {id:x.id,title:x.title,done:act.filter(s=>xm[s.id]&&xm[s.id].completed).length,total:act.length};
     });
@@ -700,6 +747,7 @@ function buildView(forStudent){
 }
 function sendSnapshot(){try{if(studentWin&&!studentWin.closed)studentWin.postMessage({type:'state',session,view:buildView(true)},ORIGIN);}catch(e){}}
 function touchAllWorks(){const n=now();Object.values(S.works).forEach(w=>{w.revision++;w.lastChangeAt=n;});}
+function bumpWork(w){if(w){w.revision++;w.lastChangeAt=now();}}
 function requestToggle(sid,tabId){
   const t=S.tabs.find(x=>x.id===tabId); if(!t){sendSnapshot();return;}
   const w=S.works[t.workId],key=w.id+':'+sid,n=now();
@@ -709,7 +757,7 @@ function requestToggle(sid,tabId){
     const m=S.marks[w.id]||(S.marks[w.id]={});
     const next=!(m[sid]&&m[sid].completed);
     const rec={workId:w.id,studentId:sid,completed:next,changedAt:n};
-    m[sid]=rec; w.revision++; w.lastChangeAt=n;
+    m[sid]=rec; bumpWork(w);
     try{await putMany([['marks',rec],['works',w]]);storageOkAgain();}catch(e){storageFail(e);}
     renderTeacher(); sendSnapshot();
   });
@@ -719,20 +767,26 @@ function requestToggle(sid,tabId){
 function renderTabs(){
   const el=$('tabs'); el.innerHTML='';
   const act=activeStudents().length;
-  S.tabs.sort((a,b)=>a.order-b.order).forEach(t=>{
+  sortedTabs().forEach(t=>{
     const w=S.works[t.workId],m=S.marks[t.workId]||{};
     const done=activeStudents().filter(s=>m[s.id]&&m[s.id].completed).length;
     const b=document.createElement('button');
-    b.className='tab'+(t.id===curTab().id?' on':'')+(w.revision>w.savedRevision?' dirty':'');
+    b.className='tab'+(t.id===curTab().id?' on':'')+((w&&w.revision>w.savedRevision)?' dirty':'');
     b.innerHTML='<span class="dot" title="확정 저장 안 됨"></span>'+esc(t.title)+' <span class="cnt">'+done+'/'+act+'</span>';
+    b.title=t.title+' ('+t.date+') — 더블클릭하면 탭 관리';
     b.addEventListener('click',()=>{if(S.settings.activeTab===t.id)return;
       S.settings.activeTab=t.id;enqueue(saveSettings);renderTeacher();});
+    b.addEventListener('dblclick',openTabMgr);
     el.appendChild(b);
   });
   const add=document.createElement('button');
   add.className='tabAdd';add.textContent='+ 탭';
   add.addEventListener('click',openModal);
   el.appendChild(add);
+  const mgr=document.createElement('button');
+  mgr.className='tabMgr';mgr.textContent='탭 관리';
+  mgr.addEventListener('click',openTabMgr);
+  el.appendChild(mgr);
 }
 function renderStatus(){
   const v=buildView(false); if(!v)return;
@@ -749,7 +803,7 @@ function renderStatus(){
 }
 function renderMeta(){
   const w=curWork(); if(!w)return;
-  const dirtyTabs=S.tabs.filter(t=>S.works[t.workId].revision>S.works[t.workId].savedRevision).length;
+  const dirtyTabs=S.tabs.filter(t=>S.works[t.workId]&&S.works[t.workId].revision>S.works[t.workId].savedRevision).length;
   const inactive=S.students.length-activeStudents().length;
   $('metaLine').innerHTML=
     '마지막 변경: <b>'+fmtT(w.lastChangeAt)+'</b> · 작업 날짜: <b>'+esc(curTab().date)+'</b><br>'+
@@ -763,10 +817,10 @@ function renderRoster(){
   $('rStats').innerHTML='전체 <b>'+all.length+'</b>명 · 활성 <b>'+act+'</b>명 · 비활성 <b>'+(all.length-act)+'</b>명 '+kind;
   $('nVal').textContent=act+'명';
   $('rReset').disabled=!all.length;
-  $('qNum').textContent=nextNumber();
+  if(document.activeElement!==$('qNum'))$('qNum').value=nextNumber();
   const body=$('rBody'), ae=document.activeElement;
   const editing=ae&&body.contains(ae)&&(ae.classList.contains('rName')||ae.classList.contains('rNum'));
-  const sig=all.map(s=>s.id+':'+s.number+':'+s.name).join('|');
+  const sig=all.length?all.map(s=>s.id+':'+s.number+':'+s.name).join('|'):'(none)';
   if(sig!==rSig&&!editing){
     rSig=sig;
     body.innerHTML=all.length?all.map(s=>
@@ -792,6 +846,7 @@ function renderRoster(){
   freshId=null;
   $('rMeta').innerHTML='명단 변경 사항은 즉시 이 PC에 저장되고 학생용 화면에 반영됩니다. '+
     'Google 스프레드시트 확정 저장은 <b>5단계</b>에서 제공됩니다. 삭제·초기화는 실행 직후 <b>되돌리기</b>로 복구할 수 있습니다.';
+  if(!($('qMsg').className||'').includes('ok'))qIdle();
 }
 function renderPreview(){
   const v=buildView(false); if(!v)return;
@@ -818,42 +873,75 @@ function renderTeacher(){
   $('rosterView').style.display=view==='roster'?'':'none';
   $('vStatus').classList.toggle('on',view==='status');
   $('vRoster').classList.toggle('on',view==='roster');
+  if($('tModal').classList.contains('show'))renderTabMgr();
 }
 function setView(v){view=v;renderTeacher();if(v==='roster')$('qName').focus();}
 $('vStatus').addEventListener('click',()=>setView('status'));
 $('vRoster').addEventListener('click',()=>setView('roster'));
 $('goRoster').addEventListener('click',()=>setView('roster'));
 
-/* --- 명단 변경 공통 --- */
-function snapshotRoster(){return {students:S.students.map(s=>({...s})),marks:JSON.parse(JSON.stringify(S.marks)),works:JSON.parse(JSON.stringify(S.works)),kind:S.settings.rosterKind};}
-function persistRoster(){enqueue(async()=>{try{await replaceRosterAndMarks();storageOkAgain();}catch(e){storageFail(e);}});}
-function commitRoster(msg,snap,quiet){
-  touchAllWorks();persistRoster();renderTeacher();sendSnapshot();
-  if(snap)toast(msg,'되돌리기',()=>{
-    S.students=snap.students;S.marks=snap.marks;S.works=snap.works;S.settings.rosterKind=snap.kind;
-    rSig='';persistRoster();renderTeacher();sendSnapshot();toast('되돌렸습니다.');
-  },9000);
+/* --- 변경 공통 + 되돌리기 --- */
+function snapshotAll(){return{
+  students:S.students.map(s=>({...s})),tabs:S.tabs.map(t=>({...t})),
+  works:JSON.parse(JSON.stringify(S.works)),marks:JSON.parse(JSON.stringify(S.marks)),
+  activeTab:S.settings.activeTab,rosterKind:S.settings.rosterKind,studentCurrentTab:S.studentCurrentTab};}
+function restoreAll(snap){
+  S.students=snap.students;S.tabs=snap.tabs;S.works=snap.works;S.marks=snap.marks;
+  S.settings.activeTab=snap.activeTab;S.settings.rosterKind=snap.rosterKind;S.studentCurrentTab=snap.studentCurrentTab;
+  rSig=null;tSig=null;saveAll();renderTeacher();sendSnapshot();
+}
+function commitChange(msg,snap,quiet){
+  saveAll();renderTeacher();sendSnapshot();
+  if(snap)toast(msg,'되돌리기',()=>{restoreAll(snap);toast('되돌렸습니다.');},9000);
   else if(!quiet&&msg)toast(msg);
 }
-function qFlash(text){
-  const el=$('qMsg'); el.textContent=text;
-  clearTimeout(el._h); el._h=setTimeout(()=>{el.textContent='';},2600);
+
+/* --- 빠른 추가: 번호 칸 수정 + 이름 Enter --- */
+function qIdle(){
+  const el=$('qMsg'), n=Math.round(Number($('qNum').value));
+  if(!isFinite(n)||n<1||n>999){el.textContent='번호는 1~999 사이로 입력하세요.';el.className='qMsg warn';return;}
+  if(S.students.some(s=>s.number===n)){
+    el.textContent=n+'번은 이미 있습니다 → 추가하면 기존 '+n+'번부터 뒤로 한 칸씩 밀리고 그 자리에 들어갑니다.';
+    el.className='qMsg warn';
+  }else{
+    el.textContent=n+'번으로 추가됩니다. 이름을 입력하고 Enter를 누르세요. (번호 칸을 눌러 바꾸면 번호 지정 추가)';
+    el.className='qMsg';
+  }
 }
-/* 빠른 추가: 이름 + Enter */
+function qFlash(t){
+  const el=$('qMsg');el.textContent=t;el.className='qMsg ok';
+  clearTimeout(el._h);el._h=setTimeout(()=>{el.className='qMsg';qIdle();},2800);
+}
 function quickAdd(){
-  const inp=$('qName');
-  const nm=inp.value.replace(/\s+/g,' ').trim().slice(0,20);
-  if(!nm){qFlash('이름을 입력하세요.');inp.focus();return;}
-  const n=nextNumber();
+  const nameEl=$('qName'), numEl=$('qNum');
+  const nm=nameEl.value.replace(/\s+/g,' ').trim().slice(0,20);
+  const n=Math.round(Number(numEl.value));
+  if(!isFinite(n)||n<1||n>999){qFlash('번호는 1~999 사이로 입력하세요.');numEl.focus();numEl.select();return;}
+  if(!nm){qFlash('이름을 입력하세요.');nameEl.focus();return;}
+  const pushed=S.students.filter(s=>s.number>=n);
+  pushed.forEach(s=>{s.number+=1;});
   const st={id:'s'+rid(),number:n,name:nm,active:true};
   S.students.push(st);S.settings.rosterKind='real';freshId=st.id;
-  inp.value='';
-  commitRoster('',null,true);
-  qFlash('✓ '+n+'번 '+nm+' 추가됨 — 다음 이름을 입력하세요. (총 '+S.students.length+'명)');
-  inp.focus();
+  nameEl.value='';numEl.value=nextNumber();
+  touchAllWorks();commitChange('',null,true);
+  qFlash('✓ '+n+'번 '+nm+' 추가됨'+(pushed.length?' (기존 '+pushed.length+'명 번호가 뒤로 밀림)':'')+' — 총 '+S.students.length+'명');
+  nameEl.focus();
 }
-$('qName').addEventListener('keydown',e=>{
-  if(e.key==='Enter'){e.preventDefault();quickAdd();}
+$('qName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();quickAdd();}});
+$('qNum').addEventListener('keydown',e=>{
+  if(e.key!=='Enter')return;
+  e.preventDefault();
+  if(!$('qName').value.trim()){
+    qFlash($('qNum').value+'번으로 추가할 준비가 됐습니다. 이름을 입력하고 Enter를 누르세요.');
+    $('qName').focus();
+  }else quickAdd();
+});
+$('qNum').addEventListener('input',()=>{clearTimeout($('qMsg')._h);$('qMsg').className='qMsg';qIdle();});
+$('qNum').addEventListener('blur',()=>{
+  const n=Math.round(Number($('qNum').value));
+  if(!isFinite(n)||n<1||n>999){$('qNum').value=nextNumber();}
+  else $('qNum').value=n;
+  qIdle();
 });
 $('qAddBtn').addEventListener('click',quickAdd);
 $('qName').addEventListener('paste',e=>{
@@ -875,19 +963,19 @@ $('rBody').addEventListener('change',e=>{
     const nm=e.target.value.replace(/\s+/g,' ').trim().slice(0,20);
     if(!nm){toast('이름은 비울 수 없습니다.');e.target.value=s.name;return;}
     if(nm===s.name)return;
-    s.name=nm;S.settings.rosterKind='real';
-    commitRoster('이름을 바꿨습니다. 완료 기록은 그대로 연결됩니다.',null);
+    s.name=nm;S.settings.rosterKind='real';touchAllWorks();
+    commitChange('이름을 바꿨습니다. 완료 기록은 그대로 연결됩니다.',null);
   }else if(e.target.classList.contains('rNum')){
     const n=Math.round(Number(e.target.value));
     if(!isFinite(n)||n<1||n>999){toast('번호는 1~999 사이로 입력하세요.');e.target.value=s.number;return;}
     if(n===s.number)return;
     if(S.students.some(x=>x.id!==s.id&&x.number===n)){
       toast(n+'번은 이미 있습니다. 다른 번호를 입력하세요.');e.target.value=s.number;return;}
-    s.number=n;
-    commitRoster('번호를 바꿨습니다. 완료 기록은 그대로 연결됩니다.',null);
+    s.number=n;touchAllWorks();
+    commitChange('번호를 바꿨습니다. 완료 기록은 그대로 연결됩니다.',null);
   }else if(e.target.classList.contains('rActive')){
-    s.active=e.target.checked;
-    commitRoster(s.name+(s.active?' 학생을 화면에 다시 표시합니다.':' 학생을 화면에서 제외했습니다. 기록은 남습니다.'),null);
+    s.active=e.target.checked;touchAllWorks();
+    commitChange(s.name+(s.active?' 학생을 화면에 다시 표시합니다.':' 학생을 화면에서 제외했습니다. 기록은 남습니다.'),null);
   }
 });
 $('rBody').addEventListener('keydown',e=>{
@@ -901,36 +989,14 @@ $('rBody').addEventListener('click',e=>{
     '현재 임시 작업의 완료 기록도 함께 지워집니다. Google 스프레드시트에 이미 저장된 과거 기록은 영향이 없습니다.<br>'+
     '삭제 직후 아래 알림의 <b>되돌리기</b>로 복구할 수 있습니다.<br><br>기록만 남기고 화면에서 빼려면 삭제 대신 <b>비활성</b>을 쓰세요.',
     '삭제',()=>{
-      const snap=snapshotRoster();
+      const snap=snapshotAll();
       S.students=S.students.filter(x=>x.id!==s.id);
       Object.values(S.marks).forEach(m=>{delete m[s.id];});
-      S.settings.rosterKind='real';
-      commitRoster(s.number+'번 '+s.name+' 학생을 삭제했습니다.',snap);
+      S.settings.rosterKind='real';touchAllWorks();
+      commitChange(s.number+'번 '+s.name+' 학생을 삭제했습니다.',snap);
       if(view==='roster')$('qName').focus();
     },true);
 });
-/* 번호 지정 추가 */
-$('rAdd').addEventListener('click',()=>{
-  $('aName').value='';$('aNum').value=nextNumber();
-  $('aModal').classList.add('show');setTimeout(()=>$('aName').focus(),50);
-});
-$('aCancel').addEventListener('click',()=>{$('aModal').classList.remove('show');$('qName').focus();});
-$('aOk').addEventListener('click',()=>{
-  const nm=$('aName').value.replace(/\s+/g,' ').trim().slice(0,20);
-  if(!nm){toast('이름을 입력하세요.');$('aName').focus();return;}
-  let n=Math.round(Number($('aNum').value));
-  if(!isFinite(n)||n<1||n>999){toast('번호는 1~999 사이로 입력하세요.');$('aNum').focus();return;}
-  const snap=snapshotRoster();
-  const pushed=S.students.filter(s=>s.number>=n);
-  pushed.forEach(s=>{s.number+=1;});
-  const st={id:'s'+rid(),number:n,name:nm,active:true};
-  S.students.push(st);S.settings.rosterKind='real';freshId=st.id;
-  $('aModal').classList.remove('show');
-  commitRoster(n+'번 '+nm+' 학생을 추가했습니다.'+(pushed.length?' (뒤 번호 '+pushed.length+'명 밀림)':''),snap);
-  if(view==='roster')$('qName').focus();
-});
-$('aName').addEventListener('keydown',e=>{if(e.key==='Enter')$('aNum').focus();});
-$('aNum').addEventListener('keydown',e=>{if(e.key==='Enter')$('aOk').click();});
 
 /* --- 명단 전체 초기화 --- */
 $('rReset').addEventListener('click',()=>{
@@ -941,9 +1007,11 @@ $('rReset').addEventListener('click',()=>{
     '활동 탭은 그대로 남고, Google 스프레드시트에 저장된 과거 기록은 영향이 없습니다.<br><br>'+
     '실행 직후 아래 알림의 <b>되돌리기</b>로 복구할 수 있습니다. 계속할까요?',
     '전체 삭제',()=>{
-      const snap=snapshotRoster();
-      S.students=[];S.marks={};S.settings.rosterKind='real';rSig='';
-      commitRoster('명단을 초기화했습니다. 이름을 입력하고 Enter를 눌러 새 명단을 만드세요.',snap);
+      const snap=snapshotAll();
+      S.students=[];S.marks={};S.settings.rosterKind='real';
+      rSig=null;freshId=null;touchAllWorks();
+      commitChange('명단을 초기화했습니다. 이름을 입력하고 Enter를 눌러 새 명단을 만드세요.',snap);
+      $('qNum').value=1;
       if(view==='roster')$('qName').focus();
       qFlash('명단이 비었습니다. 첫 학생 이름부터 입력하세요.');
     },true);
@@ -988,11 +1056,11 @@ $('bFill').addEventListener('click',()=>{
   document.querySelector('input[name="bMode"][value="replace"]').checked=true;
   updateBPrev();
 });
-$('bCancel').addEventListener('click',()=>{$('bModal').classList.remove('show');$('qName').focus();});
+$('bCancel').addEventListener('click',()=>{$('bModal').classList.remove('show');if(view==='roster')$('qName').focus();});
 $('bOk').addEventListener('click',()=>{
   const names=parseRoster($('bText').value);
   if(!names.length){toast('인식된 이름이 없습니다. 한 줄에 한 명씩 입력하세요.');return;}
-  const mode=bMode(), snap=snapshotRoster();
+  const mode=bMode(), snap=snapshotAll();
   const isVirtual=mode==='replace'&&names.every((nm,i)=>nm===virtualName(i));
   if(mode==='replace'){
     S.students=names.map((nm,i)=>({id:'s'+rid(),number:i+1,name:nm,active:true}));
@@ -1001,10 +1069,156 @@ $('bOk').addEventListener('click',()=>{
     let max=nextNumber()-1;
     names.forEach(nm=>{S.students.push({id:'s'+rid(),number:++max,name:nm,active:true});});
   }
-  S.settings.rosterKind=isVirtual?'virtual':'real';rSig='';
+  S.settings.rosterKind=isVirtual?'virtual':'real';rSig=null;touchAllWorks();
   $('bModal').classList.remove('show');
-  commitRoster(mode==='replace'?'명단을 '+names.length+'명으로 교체했습니다.':names.length+'명을 추가했습니다.',snap);
+  commitChange(mode==='replace'?'명단을 '+names.length+'명으로 교체했습니다.':names.length+'명을 추가했습니다.',snap);
   if(view==='roster')$('qName').focus();
+});
+
+/* --- 활동 탭 관리 --- */
+function openTabMgr(){tSig=null;renderTabMgr();$('tModal').classList.add('show');}
+$('goTabs').addEventListener('click',openTabMgr);
+$('tClose').addEventListener('click',()=>{$('tModal').classList.remove('show');});
+function renderTabMgr(){
+  const list=sortedTabs(), act=activeStudents().length, body=$('tBody');
+  const ae=document.activeElement;
+  const editing=ae&&body.contains(ae)&&(ae.classList.contains('tTitle')||ae.classList.contains('tDate'));
+  const sig=list.map(t=>t.id+':'+t.title+':'+t.date+':'+t.order).join('|')+'#'+S.settings.activeTab;
+  if(sig!==tSig&&!editing){
+    tSig=sig;
+    body.innerHTML=list.map((t,i)=>{
+      const on=t.id===S.settings.activeTab;
+      return '<tr data-id="'+t.id+'" class="'+(on?'on':'')+(t.id===freshTab?' fresh':'')+'">'+
+        '<td><span class="dragH" draggable="true" title="끌어서 순서 변경">⠿</span></td>'+
+        '<td><div class="ordBtns">'+
+          '<button type="button" class="ord up"'+(i===0?' disabled':'')+' aria-label="위로">▲</button>'+
+          '<button type="button" class="ord down"'+(i===list.length-1?' disabled':'')+' aria-label="아래로">▼</button>'+
+        '</div></td>'+
+        '<td><input class="rIn tTitle" type="text" maxlength="30" value="'+esc(t.title)+'" aria-label="활동 제목">'+
+          (on?' <span class="tNow">교사용 화면</span>':'')+'</td>'+
+        '<td><input class="rIn tDate" type="date" value="'+esc(t.date)+'" aria-label="작업 날짜"></td>'+
+        '<td><span class="tCnt"></span></td>'+
+        '<td><button type="button" class="rDel tDel" title="탭 삭제" aria-label="'+esc(t.title)+' 삭제">'+
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></td></tr>';
+    }).join('');
+    if(freshTab){
+      const row=body.querySelector('tr[data-id="'+freshTab+'"]');
+      if(row){try{row.scrollIntoView({block:'nearest'});}catch(e){}
+        const inp=row.querySelector('.tTitle'); if(inp){inp.focus();inp.select();}}
+      freshTab=null;
+    }
+  }
+  const rows={}; body.querySelectorAll('tr[data-id]').forEach(tr=>rows[tr.dataset.id]=tr);
+  list.forEach(t=>{
+    const tr=rows[t.id]; if(!tr)return;
+    const m=S.marks[t.workId]||{};
+    const done=activeStudents().filter(s=>m[s.id]&&m[s.id].completed).length;
+    const c=tr.querySelector('.tCnt'); const txt=done+'/'+act;
+    if(c&&c.textContent!==txt)c.textContent=txt;
+  });
+}
+$('tBody').addEventListener('change',e=>{
+  const tr=e.target.closest('tr'); if(!tr)return;
+  const t=S.tabs.find(x=>x.id===tr.dataset.id); if(!t)return;
+  if(e.target.classList.contains('tTitle')){
+    const v=e.target.value.replace(/\s+/g,' ').trim().slice(0,30);
+    if(!v){toast('활동 제목은 비울 수 없습니다.');e.target.value=t.title;return;}
+    if(v===t.title)return;
+    t.title=v;bumpWork(S.works[t.workId]);tSig=null;
+    commitChange('탭 이름을 「'+v+'」로 바꿨습니다. 완료 기록은 그대로입니다.',null);
+  }else if(e.target.classList.contains('tDate')){
+    const v=e.target.value||today();
+    if(v===t.date)return;
+    t.date=v;bumpWork(S.works[t.workId]);tSig=null;
+    commitChange('작업 날짜를 '+v+'로 바꿨습니다.',null);
+  }
+});
+$('tBody').addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target.classList.contains('rIn')){e.preventDefault();e.target.blur();}
+});
+$('tBody').addEventListener('click',e=>{
+  const tr=e.target.closest('tr'); if(!tr)return;
+  const id=tr.dataset.id, list=sortedTabs(), i=list.findIndex(t=>t.id===id);
+  if(e.target.closest('.up')&&i>0){swapOrder(list,i,i-1);return;}
+  if(e.target.closest('.down')&&i<list.length-1){swapOrder(list,i,i+1);return;}
+  if(e.target.closest('.tDel'))deleteTab(id);
+});
+function swapOrder(list,a,b){
+  const tmp=list[a].order;list[a].order=list[b].order;list[b].order=tmp;
+  tSig=null;enqueue(async()=>{try{await putMany(S.tabs.map(t=>['tabs',t]));storageOkAgain();}catch(err){storageFail(err);}});
+  renderTeacher();sendSnapshot();
+}
+let dragTabId=null;
+function cleanupDrag(){
+  dragTabId=null;
+  $('tBody').querySelectorAll('tr').forEach(x=>x.classList.remove('dragging','dropBefore','dropAfter'));
+}
+$('tBody').addEventListener('dragstart',e=>{
+  const h=e.target.closest('.dragH');
+  if(!h){e.preventDefault();return;}
+  const tr=h.closest('tr'); dragTabId=tr.dataset.id;
+  try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragTabId);}catch(_){}
+  tr.classList.add('dragging');
+});
+$('tBody').addEventListener('dragover',e=>{
+  if(!dragTabId)return;
+  e.preventDefault();
+  try{e.dataTransfer.dropEffect='move';}catch(_){}
+  const tr=e.target.closest('tr[data-id]'); if(!tr||tr.dataset.id===dragTabId)return;
+  const r=tr.getBoundingClientRect(), before=(e.clientY-r.top)<r.height/2;
+  $('tBody').querySelectorAll('tr').forEach(x=>x.classList.remove('dropBefore','dropAfter'));
+  tr.classList.add(before?'dropBefore':'dropAfter');
+});
+$('tBody').addEventListener('drop',e=>{
+  if(!dragTabId)return;
+  e.preventDefault();
+  const tr=e.target.closest('tr[data-id]');
+  if(tr&&tr.dataset.id!==dragTabId){
+    const r=tr.getBoundingClientRect(), before=(e.clientY-r.top)<r.height/2;
+    const list=sortedTabs().filter(t=>t.id!==dragTabId);
+    const src=S.tabs.find(t=>t.id===dragTabId);
+    let idx=list.findIndex(t=>t.id===tr.dataset.id);
+    if(!before)idx+=1;
+    list.splice(idx,0,src);
+    list.forEach((t,i)=>{t.order=i+1;});
+    tSig=null;
+    enqueue(async()=>{try{await putMany(S.tabs.map(t=>['tabs',t]));storageOkAgain();}catch(err){storageFail(err);}});
+    renderTeacher();sendSnapshot();toast('탭 순서를 바꿨습니다.');
+  }
+  cleanupDrag();
+});
+$('tBody').addEventListener('dragend',cleanupDrag);
+function deleteTab(id){
+  if(S.tabs.length<=1){toast('탭은 최소 1개가 필요합니다. 마지막 탭은 삭제할 수 없습니다.');return;}
+  const t=S.tabs.find(x=>x.id===id); if(!t)return;
+  const w=S.works[t.workId], m=w?(S.marks[w.id]||{}):{};
+  const done=activeStudents().filter(s=>m[s.id]&&m[s.id].completed).length;
+  askConfirm('활동 탭 삭제',
+    '<b>「'+esc(t.title)+'」</b> 탭을 삭제합니다.<br>'+
+    '이 탭의 임시 완료 기록'+(done?'(<b>'+done+'명 완료</b>)':'')+'도 함께 지워집니다.<br>'+
+    '다른 탭과 학생 명단은 그대로입니다. Google 스프레드시트에 저장된 과거 기록은 삭제되지 않습니다.<br><br>'+
+    '실행 직후 아래 알림의 <b>되돌리기</b>로 복구할 수 있습니다.',
+    '탭 삭제',()=>{
+      const snap=snapshotAll();
+      const list=sortedTabs(), idx=list.findIndex(x=>x.id===id);
+      S.tabs=S.tabs.filter(x=>x.id!==id);
+      if(w){delete S.works[w.id];delete S.marks[w.id];}
+      const rest=sortedTabs(), nb=rest[Math.min(idx,rest.length-1)];
+      if(S.settings.activeTab===id)S.settings.activeTab=nb.id;
+      if(S.studentCurrentTab===id)S.studentCurrentTab=nb.id;
+      rest.forEach((x,i)=>{x.order=i+1;});
+      tSig=null;
+      commitChange('「'+t.title+'」 탭을 삭제했습니다.',snap);
+    },true);
+}
+$('tNew').addEventListener('click',()=>{
+  const tid='a'+rid(),wid='w'+rid();
+  let n=1; while(S.tabs.some(t=>t.title==='새 활동 '+n))n++;
+  const tab={id:tid,title:'새 활동 '+n,date:today(),order:Math.max(0,...S.tabs.map(t=>t.order))+1,workId:wid,createdAt:now()};
+  S.tabs.push(tab);
+  S.works[wid]={id:wid,tabId:tid,revision:0,savedRevision:0,lastChangeAt:null,savedAt:null};
+  S.settings.activeTab=tid;freshTab=tid;tSig=null;
+  saveAll();renderTeacher();sendSnapshot();
 });
 
 /* --- 확인 모달 --- */
@@ -1033,7 +1247,7 @@ function renderSettings(){
   $('coolSel').value=String(S.settings.cooldown);$('palmChk').checked=S.settings.palm;
 }
 
-/* --- 활동 탭 추가 --- */
+/* --- 활동 탭 추가 모달 --- */
 function openModal(){$('mTitle').value='';$('mDate').value=today();$('modal').classList.add('show');setTimeout(()=>$('mTitle').focus(),50);}
 $('mCancel').addEventListener('click',()=>$('modal').classList.remove('show'));
 document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m){m.classList.remove('show');cFn=null;}}));
@@ -1042,13 +1256,13 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&$('modal').classList.contains('show'))$('mCreate').click();
 });
 $('mCreate').addEventListener('click',()=>{
-  const title=$('mTitle').value.trim();
+  const title=$('mTitle').value.replace(/\s+/g,' ').trim();
   if(!title){toast('활동 제목을 입력하세요');$('mTitle').focus();return;}
   const date=$('mDate').value||today();
   const tid='a'+rid(),wid='w'+rid();
   const tab={id:tid,title,date,order:Math.max(0,...S.tabs.map(t=>t.order))+1,workId:wid,createdAt:now()};
   const work={id:wid,tabId:tid,revision:0,savedRevision:0,lastChangeAt:null,savedAt:null};
-  S.tabs.push(tab);S.works[wid]=work;S.settings.activeTab=tid;
+  S.tabs.push(tab);S.works[wid]=work;S.settings.activeTab=tid;tSig=null;
   enqueue(async()=>{try{await putMany([['tabs',tab],['works',work],['settings',{key:'app',value:S.settings}]]);storageOkAgain();}catch(e){storageFail(e);}});
   $('modal').classList.remove('show');
   renderTeacher();sendSnapshot();toast('활동 탭 "'+title+'" 추가됨');
@@ -1125,11 +1339,13 @@ window.addEventListener('resize',()=>{cancelAnimationFrame(raf2);raf2=requestAni
         S.tabs=[t1];S.works[t1.workId]={id:t1.workId,tabId:t1.id,revision:0,savedRevision:0,lastChangeAt:null,savedAt:null};
         await putMany([['tabs',t1],['works',S.works[t1.workId]]]);
       }
-      if(!S.tabs.find(t=>t.id===S.settings.activeTab))S.settings.activeTab=S.tabs[0].id;
+      S.tabs.forEach(t=>{if(!S.works[t.workId])S.works[t.workId]={id:t.workId,tabId:t.id,revision:0,savedRevision:0,lastChangeAt:null,savedAt:null};});
+      sortedTabs().forEach((t,i)=>{t.order=i+1;});
+      if(!S.tabs.find(t=>t.id===S.settings.activeTab))S.settings.activeTab=sortedTabs()[0].id;
       const dirty=S.tabs.filter(t=>S.works[t.workId]&&S.works[t.workId].revision>S.works[t.workId].savedRevision).length;
       if(dirty>0)toast('이전 임시 작업을 복구했습니다 — 미저장 탭 '+dirty+'개');
     }
-    renderSettings();renderTeacher();
+    renderSettings();renderTeacher();qIdle();
   }catch(e){
     storageFail(e);
     toast('로컬 저장소를 열 수 없습니다. 시크릿 창이면 일반 창으로 열어주세요.');
