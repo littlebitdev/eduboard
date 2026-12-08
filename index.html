@@ -18,6 +18,9 @@ body{background:var(--paper);color:var(--ink);font-size:15px;line-height:1.55;
 button{font-family:inherit;cursor:pointer}
 .banner{display:none;background:var(--badbg);color:var(--bad);font-weight:700;
   padding:10px 18px;text-align:center;border-bottom:2px solid var(--bad);font-size:13.5px}
+.tabs::-webkit-scrollbar,.stuTabs::-webkit-scrollbar{height:6px}
+.tabs::-webkit-scrollbar-thumb,.stuTabs::-webkit-scrollbar-thumb{background:rgba(30,107,79,.45);border-radius:999px}
+.tabs::-webkit-scrollbar-track,.stuTabs::-webkit-scrollbar-track{background:transparent}
 /* ===== teacher ===== */
 #teacherApp{display:none;min-height:100vh;flex-direction:column}
 body.teacher #teacherApp{display:flex}
@@ -77,9 +80,13 @@ select{width:100%;padding:8px 10px;border:2px solid var(--line);border-radius:10
 .check{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:700}
 .check input{width:17px;height:17px;accent-color:var(--green)}
 .pv{border:1px solid var(--line);border-radius:12px;overflow:hidden;aspect-ratio:16/9;display:flex;flex-direction:column;background:var(--paper)}
-.pvTop{background:var(--deep);color:#f3efe4;display:flex;align-items:center;padding:0 8px;font-weight:800;overflow:hidden;white-space:nowrap}
+.pvTop{flex:1;min-height:0;background:var(--deep);color:#f3efe4;display:flex;align-items:center;padding:0 8px;font-weight:800;overflow:hidden;white-space:nowrap}
+.pvTabs{flex:none;height:7%;display:flex;gap:3px;align-items:center;padding:0 4px;background:#efe8d8;border-bottom:1px solid var(--line);overflow:hidden}
+.pvTab{font-size:7px;font-weight:800;border-radius:999px;padding:1px 6px;background:rgba(30,107,79,.12);color:var(--green);white-space:nowrap}
+.pvTab.on{background:var(--green);color:#fff}
 .pvGrid{display:grid;pointer-events:none}
 .pvNote{font-size:11.5px;color:var(--muted);margin-top:6px}
+.hint{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.8;border-top:1px dashed var(--line);padding-top:9px}
 .sGrid{display:grid}
 .sBtn{border-radius:calc(var(--nf)*.42);display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:calc(var(--nf)*.14);border:2px solid #e5dcc6;background:#fffef9;color:var(--ink);
@@ -90,8 +97,11 @@ select{width:100%;padding:8px 10px;border:2px solid var(--line);border-radius:10
   display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
 .sBtn .nm{font-size:var(--nf);font-weight:800;letter-spacing:-.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sBtn .st{font-size:var(--sf);font-weight:800;height:calc(var(--sf)*1.35);line-height:1.35;color:transparent}
+.sBtn.numOnly .row1{gap:0}
+.sBtn.numOnly .num{width:auto;height:auto;background:none;color:inherit;font-size:calc(var(--nf)*2);line-height:1.05}
 .sBtn.done{background:var(--bright);border-color:var(--brightD);color:#fff;box-shadow:0 calc(var(--nf)*.11) 0 var(--brightD)}
 .sBtn.done .num{background:rgba(255,255,255,.28);color:#fff}
+.sBtn.done.numOnly .num{background:none}
 .sBtn.done .st{color:#fff}
 .sBtn.press{transform:translateY(calc(var(--nf)*.07));box-shadow:0 calc(var(--nf)*.04) 0 #ddd2b6}
 .sBtn.done.press{box-shadow:0 calc(var(--nf)*.04) 0 var(--brightD)}
@@ -177,12 +187,12 @@ body.student{overflow:hidden}
       <div class="meta" id="metaLine"></div>
     </section>
     <section class="card">
-      <h2>학생용 화면 설정 <span class="pill ok" id="browserPill">Edge</span></h2>
+      <h2>학생용 화면 설정 <span class="pill ok" id="browserPill">브라우저</span></h2>
       <div class="setRow">
         <label>학생 버튼 영역 높이 <span class="val" id="pctVal">50%</span></label>
         <input type="range" id="pctRange" min="30" max="70" step="5" value="50">
       </div>
-      <div class="pv" id="pv"><div class="pvTop" id="pvTop"></div><div class="pvGrid sGrid" id="pvGrid"></div></div>
+      <div class="pv" id="pv"><div class="pvTop" id="pvTop"></div><div class="pvTabs" id="pvTabs"></div><div class="pvGrid sGrid" id="pvGrid"></div></div>
       <div class="pvNote" id="pvNote">미리보기 — 실제 학생용 화면과 같은 배치 규칙 (16:9 기준)</div>
       <div class="setRow" style="margin-top:14px">
         <label>같은 버튼 재터치 무시 시간</label>
@@ -201,8 +211,8 @@ body.student{overflow:hidden}
       </div>
       <div class="hint">
         ① [학생용 화면 열기] → 새 창을 전자칠판 모니터로 이동 → 학생 창 [⛶ 전체 화면]<br>
-        ② 학생은 상단 탭 바에서 활동을 전환하며 완료 표시 가능<br>
-        ③ 데이터는 이 PC 브라우저에만 저장됩니다 (GitHub 코드에는 포함 안 됨)
+        ② 학생은 상단 탭 바에서 활동을 전환하며 완료 표시 가능 (교사 화면과 독립)<br>
+        ③ 두 창은 <b>같은 브라우저·같은 프로필</b>로 여세요 (크롬끼리 또는 엣지끼리). 데이터는 이 PC 브라우저에만 저장됩니다.
       </div>
     </section>
   </div>
@@ -261,7 +271,7 @@ document.addEventListener('contextmenu',e=>{if(IS_STUDENT)e.preventDefault();});
 document.addEventListener('dragstart',e=>e.preventDefault());
 document.addEventListener('selectstart',e=>{if(IS_STUDENT)e.preventDefault();});
 
-/* ---------- 공통 격자 계산 (이름 잘림 방지 포함) ---------- */
+/* ---------- 공통 격자 계산 (이름 잘림 방지: 전체→첫 글자→번호만) ---------- */
 function computeGrid(n,W,H){
   const gap=Math.max(2,W*0.006); let best=null;
   for(let cols=2;cols<=Math.min(14,n);cols++){
@@ -269,33 +279,34 @@ function computeGrid(n,W,H){
     const cw=(W-gap*(cols+1))/cols, ch=(H-gap*(rows+1))/rows;
     if(cw<W*0.04||ch<H*0.13)continue;
     const font=Math.min(cw*0.22,ch*0.28,W*0.045);
-    const compact=font<16; // 16px 미만이면 자동 축소 모드
     const score=font*(1-(cols*rows-n)*0.02);
-    if(!best||score>best.score)best={cols,rows,font,gap,score,compact};
+    if(!best||score>best.score)best={cols,rows,font,gap,score,cw,ch};
   }
-  if(!best){const cols=Math.max(1,Math.ceil(Math.sqrt(n*(W/Math.max(H,1))))),rows=Math.ceil(n/cols);
-    best={cols,rows,font:Math.min((W-gap*(cols+1))/cols*0.22,(H-gap*(rows+1))/rows*0.28,W*0.045),gap,score:0,compact:true};}
+  if(!best){
+    const cols=Math.max(1,Math.ceil(Math.sqrt(n*(W/Math.max(H,1))))),rows=Math.ceil(n/cols);
+    const cw=(W-gap*(cols+1))/cols, ch=(H-gap*(rows+1))/rows;
+    best={cols,rows,font:Math.min(cw*0.22,ch*0.28,W*0.045),gap,score:0,cw,ch};
+  }
+  best.mode=(best.font>=15&&best.cw>=140)?'full':(best.font>=11&&best.cw>=80)?'initial':'number';
   return best;
 }
 function renderGrid(el,view,interactive){
   const W=el.clientWidth,H=el.clientHeight; if(W<10||H<10||!view.students.length)return;
   const g=computeGrid(view.students.length,W,H);
+  let nf=g.font,bf=g.font*0.5,sf=g.font*0.42;
+  if(g.mode==='number'){nf=Math.min(g.cw*0.30,g.ch*0.22);bf=nf;sf=Math.max(8,nf*0.55);}
   el.style.gridTemplateColumns='repeat('+g.cols+',1fr)';
   el.style.gridAutoRows='1fr';
   el.style.gap=g.gap+'px'; el.style.padding=g.gap+'px';
-  el.style.setProperty('--nf',g.font+'px');
-  el.style.setProperty('--sf',g.font*0.42+'px');
-  el.style.setProperty('--bf',g.font*0.5+'px');
+  el.style.setProperty('--nf',nf+'px');
+  el.style.setProperty('--sf',sf+'px');
+  el.style.setProperty('--bf',bf+'px');
   const tag=interactive?'button':'div';
   el.innerHTML=view.students.map(s=>{
-    let nameHtml;
-    if(g.compact){
-      if(g.font<12)nameHtml=''; // 번호만
-      else nameHtml='<span class="nm">'+esc(s.name.charAt(0))+'</span>'; // 첫 글자만
-    }else{
-      nameHtml='<span class="nm">'+esc(s.name)+'</span>';
-    }
-    return '<'+tag+' class="sBtn'+(s.completed?' done':'')+'" data-id="'+s.id+'">'+
+    let nameHtml='';
+    if(g.mode==='full')nameHtml='<span class="nm">'+esc(s.name)+'</span>';
+    else if(g.mode==='initial')nameHtml='<span class="nm">'+esc(s.name.charAt(0))+'</span>';
+    return '<'+tag+' class="sBtn'+(s.completed?' done':'')+(g.mode==='number'?' numOnly':'')+'" data-id="'+s.id+'">'+
       '<span class="row1"><span class="num">'+s.number+'</span>'+nameHtml+'</span>'+
       '<span class="st">'+(s.completed?'✓ 완료':'·')+'</span></'+tag+'>';
   }).join('');
@@ -305,7 +316,7 @@ function renderGrid(el,view,interactive){
 /* ================= 학생용 창: 저장 없음, 표시 전용 ================= */
 if(IS_STUDENT){
   document.body.classList.add('student');
-  const boot=rid(); let connected=false,rejected=false,lastPong=0,view=null,prevDone={};
+  const boot=rid(); let connected=false,rejected=false,lastPong=0,view=null,prevDone={},myTab=null;
   const openerOk=()=>window.opener&&!window.opener.closed;
   function send(m){try{if(openerOk())window.opener.postMessage(m,ORIGIN);}catch(e){}}
   function chip(){const c=$('stuChip');
@@ -338,17 +349,22 @@ if(IS_STUDENT){
     if(!GOOD||e.origin!==ORIGIN||e.source!==window.opener)return;
     const d=e.data||{};
     if(d.type==='welcome'||d.type==='state'){
-      connected=true;lastPong=now();view=d.view;applyView();overlay(false);chip();}
+      connected=true;lastPong=now();view=d.view;applyView();overlay(false);chip();
+      if(d.type==='welcome'&&myTab&&view&&view.tabs&&view.tabs.some(t=>t.id===myTab)&&view.tabId!==myTab){
+        send({type:'switchTab',tabId:myTab});
+      }
+    }
     else if(d.type==='pong'){lastPong=now();if(!connected){connected=true;chip();overlay(false);}}
     else if(d.type==='reject'){rejected=true;connected=false;chip();
       overlay(true,'다른 학생용 창이 이미 연결되어 있습니다','이 창은 닫아 주세요. 교사용 화면에서 [학생용 화면 열기]를 누르면 기존 창이 재사용됩니다.');}
     else if(d.type==='bye'){connected=false;chip();
-      overlay(true,'교사용 화면이 닫혔습니다','교사용 PC에서 시작.bat을 다시 실행한 뒤 [학생용 화면 열기]를 눌러 주세요. 임시 작업은 사라지지 않습니다.');}
+      overlay(true,'교사용 화면이 닫혔습니다','교사용 화면을 다시 연 뒤 [학생용 화면 열기]를 눌러 주세요. 임시 작업은 사라지지 않습니다.');}
   });
   $('stuTabs').addEventListener('click',e=>{
     const btn=e.target.closest('.stuTab'); if(!btn)return;
     const tabId=btn.dataset.tabId;
     if(!view||tabId===view.tabId)return;
+    myTab=tabId;
     send({type:'switchTab',tabId});
   });
   $('stuGrid').addEventListener('pointerdown',e=>{
@@ -360,7 +376,7 @@ if(IS_STUDENT){
     send({type:'touch',studentId:b.dataset.id,tabId:view.tabId,ts:now()});
   });
   $('sReconn').addEventListener('click',()=>{
-    if(!openerOk()){overlay(true,'교사용 창을 찾을 수 없습니다','교사용 PC에서 시작.bat을 다시 실행한 뒤 [학생용 화면 열기]를 눌러 주세요.');return;}
+    if(!openerOk()){overlay(true,'교사용 창을 찾을 수 없습니다','교사용 화면을 다시 연 뒤 [학생용 화면 열기]를 눌러 주세요.');return;}
     overlay(true,'다시 연결을 시도하고 있습니다','잠시만 기다려 주세요.');
     send({type:'hello',boot});
   });
@@ -391,8 +407,10 @@ if(IS_STUDENT){
 
 /* ================= 교사용 창: 유일한 데이터 주인 ================= */
 document.body.classList.add('teacher');
-const IS_EDGE=navigator.userAgent.includes('Edg/');
-if(!IS_EDGE){$('browserPill').textContent='Edge 아님 — Edge 권장';$('browserPill').className='pill warn';}
+const UA=navigator.userAgent;
+const BROWSER=UA.includes('Edg/')?'Edge':UA.includes('Chrome/')?'Chrome':UA.includes('Whale/')?'Whale':'기타 브라우저';
+$('browserPill').textContent=BROWSER;
+$('browserPill').className='pill '+((BROWSER==='Edge'||BROWSER==='Chrome')?'ok':'warn');
 const NAMES=['김하늘','이도윤','박서아','최시우','정하윤','강지호','조은서','윤도현','임채아','한주원','오시온','서유준','신아린','황건우','안소율','송민재','류다온','백이준','남지우','문가온','양서진','고은우','손태오','배나율','진해솔','엄도겸','채리안','표지안','탁서준','하은찬','노아람','도연우'];
 const S={students:[],tabs:[],works:{},marks:{},settings:{pct:50,cooldown:400,palm:true,virtualN:22,activeTab:null},storageOk:true,studentCurrentTab:null};
 let db=null,queue=Promise.resolve();
@@ -420,7 +438,10 @@ function getAll(store){return new Promise((res,rej)=>{
   const rq=db.transaction(store,'readonly').objectStore(store).getAll();
   rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error);});}
 async function saveSettings(){await putMany([['settings',{key:'app',value:S.settings}]]);}
-function storageFail(e){S.storageOk=false;console.error(e);}
+function storageFail(e){
+  if(S.storageOk)toast('임시 저장에 실패했습니다. 시크릿 창이면 일반 창으로 열어주세요.');
+  S.storageOk=false;console.error(e);
+}
 
 /* --- 상태 조립 --- */
 const activeStudents=()=>S.students.filter(s=>s.active).sort((a,b)=>a.number-b.number);
@@ -451,7 +472,7 @@ function requestToggle(sid,tabId){
     const next=!(m[sid]&&m[sid].completed);
     const rec={workId:w.id,studentId:sid,completed:next,changedAt:n};
     m[sid]=rec; w.revision++; w.lastChangeAt=n;
-    try{await putMany([['marks',rec],['works',w]]);if(!S.storageOk){S.storageOk=true;}}
+    try{await putMany([['marks',rec],['works',w]]);S.storageOk=true;}
     catch(e){storageFail(e);}
     renderTeacher(); sendSnapshot();
   });
@@ -489,21 +510,24 @@ function renderStatus(){
   renderMeta();
 }
 function renderMeta(){
-  const w=curWork();
+  const w=curWork(); if(!w)return;
   const dirtyTabs=S.tabs.filter(t=>S.works[t.workId].revision>S.works[t.workId].savedRevision).length;
+  const stuTab=S.studentCurrentTab?S.tabs.find(t=>t.id===S.studentCurrentTab):null;
   $('metaLine').innerHTML=
     '마지막 변경: <b>'+fmtT(w.lastChangeAt)+'</b> · 작업 날짜: <b>'+esc(curTab().date)+'</b><br>'+
+    (stuTab?'학생 화면이 보는 탭: <b>'+esc(stuTab.title)+'</b><br>':'')+
     'Google 확정 저장: <b>아직 연결 전 (5단계에서 제공)</b> · 미저장 탭 <b>'+dirtyTabs+'개</b><br>'+
     '임시 저장: <b>'+(S.storageOk?'이 PC에 저장됨 ✓':'실패 ⚠')+'</b> — 새로고침·재부팅 후에도 복구됩니다';
 }
 function renderPreview(){
   const v=buildView(false); if(!v)return;
-  $('pvTop').style.height=(100-v.pct)+'%';
   $('pvGrid').style.height=v.pct+'%';
   $('pvTop').style.fontSize=Math.max(8,$('pv').clientWidth*0.028)+'px';
   $('pvTop').textContent=v.title+'  ·  '+v.done+'/'+v.total+' 완료';
+  $('pvTabs').innerHTML=S.tabs.map(t=>'<span class="pvTab'+(t.id===v.tabId?' on':'')+'">'+esc(t.title)+'</span>').join('');
   const g=renderGrid($('pvGrid'),v,false);
-  if(g)$('pvNote').textContent='미리보기 — '+g.cols+'열 × '+g.rows+'행 · 버튼 영역 '+v.pct+'%'+(g.compact?' · 자동 축소 모드 적용':'')+' (실제와 같은 배치 규칙, 16:9 기준)';
+  const modeTxt=g?(g.mode==='number'?' · 번호만 표시':g.mode==='initial'?' · 이름 첫 글자 표시':''):'';
+  if(g)$('pvNote').textContent='미리보기 — '+g.cols+'열 × '+g.rows+'행 · 버튼 영역 '+v.pct+'%'+modeTxt+' (실제와 같은 배치 규칙, 16:9 기준)';
 }
 function renderConn(){
   const c=$('connChip');
@@ -564,10 +588,15 @@ $('mCreate').addEventListener('click',()=>{
   requestToggle(b.dataset.id,curTab().id);
 }));
 
-/* --- 학생 창 관리 --- */
+/* --- 학생 창 관리 (404 수정: 현재 페이지 경로 기준 URL) --- */
+function studentURL(){
+  const u=new URL(location.href);
+  u.hash=''; u.search='?role=student';
+  return u.href;
+}
 function openStudent(){
   if(!GOOD){toast('GitHub Pages에 배포된 https:// 주소를 사용하세요.');return;}
-  const w=window.open(ORIGIN+'/index.html?role=student','eduBoardStudent','popup,width=1280,height=720');
+  const w=window.open(studentURL(),'eduBoardStudent','popup,width=1280,height=720');
   if(!w){toast('팝업이 차단되었습니다. 주소창 우측에서 팝업 허용 후 다시 눌러주세요.');return;}
   studentWin=w;renderConn();
 }
@@ -586,14 +615,13 @@ window.addEventListener('message',e=>{
       return;}
     studentWin=e.source;connected=true;lastSeen=now();
     try{studentWin.postMessage({type:'welcome',session,view:buildView(true)},ORIGIN);}catch(_){}
-    renderConn();return;
+    renderConn();renderMeta();return;
   }
   if(e.source!==studentWin)return;
   if(d.type==='ping'){lastSeen=now();try{studentWin.postMessage({type:'pong',session},ORIGIN);}catch(_){}}
   else if(d.type==='touch'){lastSeen=now();requestToggle(d.studentId,d.tabId);}
   else if(d.type==='switchTab'){
-    S.studentCurrentTab=d.tabId;
-    sendSnapshot(); // 학생에게 해당 탭 스냅샷 전송
+    if(S.tabs.some(t=>t.id===d.tabId)){S.studentCurrentTab=d.tabId;sendSnapshot();renderMeta();}
   }
   else if(d.type==='bye'){connected=false;renderConn();}
 });
@@ -635,7 +663,7 @@ window.addEventListener('resize',()=>{cancelAnimationFrame(raf2);raf2=requestAni
     renderSettings();renderTeacher();
   }catch(e){
     storageFail(e);
-    toast('로컬 저장소를 열 수 없습니다. 시크릿 창이면 일반 Edge 창으로 열어주세요.');
+    toast('로컬 저장소를 열 수 없습니다. 시크릿 창이면 일반 창으로 열어주세요.');
   }
 })();
 })();
