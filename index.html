@@ -735,4 +735,62 @@ window.addEventListener('message',e=>{
   if(!GOOD||e.origin!==ORIGIN)return;
   const d=e.data||{};
   if(d.type==='hello'||(d.type==='ping'&&(!studentWin||studentWin.closed||!connected))){
-    if(studentWin&&studentWin!==e
+    if(studentWin&&studentWin!==e.source&&connected){
+      try{e.source.postMessage({type:'reject'},ORIGIN);}catch(_){}
+      return;}
+    studentWin=e.source;connected=true;lastSeen=now();
+    try{studentWin.postMessage({type:'welcome',session,view:buildView(true)},ORIGIN);}catch(_){}
+    renderConn();return;
+  }
+  if(e.source!==studentWin)return;
+  if(d.type==='ping'){lastSeen=now();try{studentWin.postMessage({type:'pong',session},ORIGIN);}catch(_){}}
+  else if(d.type==='touch'){lastSeen=now();requestToggle(d.studentId,d.tabId);}
+  else if(d.type==='switchTab'){lastSeen=now();S.studentCurrentTab=d.tabId;sendSnapshot();}
+  else if(d.type==='bye'){connected=false;renderConn();}
+});
+setInterval(()=>{
+  if(studentWin&&connected&&now()-lastSeen>5000){connected=false;renderConn();}
+},1000);
+window.addEventListener('pagehide',()=>{try{if(studentWin&&!studentWin.closed)studentWin.postMessage({type:'bye'},ORIGIN);}catch(e){}});
+let raf2=0;
+window.addEventListener('resize',()=>{cancelAnimationFrame(raf2);raf2=requestAnimationFrame(renderPreview);});
+
+(async()=>{
+  renderConn();
+  if(!GOOD){$('openStuBtn').disabled=true;return;}
+  try{
+    db=await openDB();
+    const [sts,tabs,works,marks,setts]=await Promise.all([getAll('students'),getAll('tabs'),getAll('works'),getAll('marks'),getAll('settings')]);
+    if(sts.length===0){
+      const n=S.settings.virtualN;
+      for(let i=0;i<n;i++)S.students.push({id:'s'+String(i+1).padStart(2,'0'),number:i+1,name:virtualName(i),active:true});
+      const t1={id:'a1',title:'수업 활동',date:today(),order:1,workId:'w1',createdAt:now()};
+      const t2={id:'a2',title:'과제 제출',date:today(),order:2,workId:'w2',createdAt:now()};
+      S.tabs=[t1,t2];
+      S.works={w1:{id:'w1',tabId:'a1',revision:0,savedRevision:0,lastChangeAt:null,savedAt:null},
+               w2:{id:'w2',tabId:'a2',revision:0,savedRevision:0,lastChangeAt:null,savedAt:null}};
+      S.settings.activeTab='a1';
+      await putMany(S.students.map(s=>['students',s]).concat([['tabs',t1],['tabs',t2],
+        ['works',S.works.w1],['works',S.works.w2],['settings',{key:'app',value:S.settings}]]));
+      toast('가상 명단 '+n+'명으로 시작합니다 (테스트용)');
+    }else{
+      S.students=sts.sort((a,b)=>a.number-b.number);S.tabs=tabs;
+      works.forEach(w=>S.works[w.id]=w);
+      marks.forEach(r=>{(S.marks[r.workId]||(S.marks[r.workId]={}))[r.studentId]=r;});
+      if(setts[0])Object.assign(S.settings,setts[0].value);
+      ensurePool(S.settings.virtualN);
+      S.students.forEach(s=>{s.active=(+s.id.slice(1))<=S.settings.virtualN;});
+      if(!S.tabs.find(t=>t.id===S.settings.activeTab))S.settings.activeTab=S.tabs[0].id;
+      const dirty=S.tabs.filter(t=>S.works[t.workId].revision>S.works[t.workId].savedRevision).length;
+      if(dirty>0)toast('이전 임시 작업을 복구했습니다 — 미저장 탭 '+dirty+'개');
+    }
+    renderSettings();renderTeacher();
+  }catch(e){
+    storageFail(e);
+    toast('로컬 저장소를 열 수 없습니다. 시크릿 창이면 일반 창으로 열어주세요.');
+  }
+})();
+})();
+</script>
+</body>
+</html>
