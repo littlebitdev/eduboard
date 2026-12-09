@@ -1,134 +1,272 @@
-/* common.js — 두 창(교사용·학생용)이 공유하는 유틸과 격자 엔진
- * 가장 먼저 로드됩니다. 이 파일의 선언은 최상위에 두어
- * student.js와 teacher.js에서 그대로 사용합니다.
- */
-"use strict";
+/* common.js — 두 창 공유 유틸 + 학생 버튼 격자 엔진 (전역)
+   버전: 4.0.2 (2026-12-09)
+   교사용·학생용 창이 함께 로드합니다. 이 파일에는 주소·토큰·명단을 넣지 않습니다. */
 
-var APP_VERSION = "4.0.1";
+var APP_VERSION = "4.0.2";
 
-var $ = function(id){ return document.getElementById(id); };
+var IS_STUDENT = (function(){
+  try{ return new URLSearchParams(location.search).get('role') === 'student'; }
+  catch(e){ return /(?:^|[?&])role=student(?:&|$)/.test(location.search); }
+})();
+
+var GOOD = location.protocol === 'https:';
 var ORIGIN = location.origin;
-var GOOD = (location.protocol==='http:' || location.protocol==='https:');
-var IS_STUDENT = (new URLSearchParams(location.search).get('role')==='student');
 
-var rid = function(){ return Math.random().toString(36).slice(2,10); };
-var now = function(){ return Date.now(); };
-var esc = function(s){
-  return String(s).replace(/[&<>"']/g, function(c){
-    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+/* ---------- 기본 유틸 ---------- */
+function $(id){ return document.getElementById(id); }
+
+function esc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+    return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
   });
-};
-var fmtT = function(t){
-  return t ? new Date(t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '-';
-};
-var today = function(){
+}
+
+function now(){ return Date.now(); }
+
+function rid(){
+  var t = Date.now().toString(36);
+  var r = Math.random().toString(36).slice(2, 8);
+  if (r.length < 6) r += Math.random().toString(36).slice(2, 8 - r.length);
+  return t + r;
+}
+
+function pad2(n){ return (n < 10 ? '0' : '') + n; }
+
+function today(){
   var d = new Date();
-  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-};
-
-function hideToast(){ $('toast').classList.remove('show'); }
-function toast(msg, actLabel, actFn, ms){
-  var t = $('toast');
-  t.innerHTML = '<span>'+esc(msg)+'</span>' + (actLabel ? '<button class="tAct" id="tAct">'+esc(actLabel)+'</button>' : '');
-  if(actLabel && actFn){ $('tAct').addEventListener('click', function(){ hideToast(); actFn(); }); }
-  t.classList.add('show');
-  clearTimeout(t._h);
-  t._h = setTimeout(hideToast, ms || 2600);
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 }
 
-/* 파일:// 경고, 학생 창 오조작 방지 리스너 (분리 전과 동일하게 양쪽 창에서 실행) */
-if(!GOOD){ $('fileWarn').style.display = 'block'; }
-document.addEventListener('contextmenu', function(e){ if(IS_STUDENT){ e.preventDefault(); } });
-/* 드래그 차단: 탭 관리의 순서 변경 손잡이(.dragH)만 예외 허용 */
-document.addEventListener('dragstart', function(e){
-  var t = e.target;
-  if(t && t.closest && t.closest('.dragH')){ return; }
-  e.preventDefault();
-});
-document.addEventListener('selectstart', function(e){ if(IS_STUDENT){ e.preventDefault(); } });
+function fmtT(ts){
+  if (!ts) return '—';
+  var d = new Date(ts), n = new Date();
+  var hm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  var sameDay = d.getFullYear() === n.getFullYear() &&
+                d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+  if (sameDay) return '오늘 ' + hm + ':' + pad2(d.getSeconds());
+  var y = d.getFullYear() === n.getFullYear() ? '' : d.getFullYear() + '-';
+  return y + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hm;
+}
 
-/* ---------- 이름 폭 측정 + 자동 축소 배치 ---------- */
-var FONT_STACK = '"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif';
-var MEAS = document.createElement('canvas').getContext('2d');
-var wCache = new Map();
-function nameW100(name){
-  if(wCache.has(name)) return wCache.get(name);
-  MEAS.font = '800 100px '+FONT_STACK;
-  var w = MEAS.measureText(name).width*0.985;
-  wCache.set(name,w); return w;
-}
-function fitCell(cw,ch,wRatio){
-  var px=Math.max(2,cw*0.055), py=Math.max(2,ch*0.06);
-  var iw=cw-px*2, ih=ch-py*2;
-  if(iw<=5||ih<=5) return null;
-  var fh=Math.min(iw/(1.45+wRatio), ih/1.85);
-  var fv=Math.min(iw/Math.max(1.15,wRatio), ih/3.04);
-  var mode = fh>=fv ? 'h':'v';
-  return {font:Math.min(Math.max(fh,fv),cw*0.34,72), mode:mode, px:px, py:py};
-}
-function computeGrid(names,W,H){
-  var n=names.length; if(!n||W<24||H<24) return null;
-  var gap=Math.max(3,Math.min(W,H)*0.012);
-  var wRatio=1; names.forEach(function(nm){ wRatio=Math.max(wRatio,nameW100(nm)/100); });
-  var best=null;
-  for(var cols=1; cols<=Math.min(n,16); cols++){
-    var rows=Math.ceil(n/cols);
-    var cw=(W-gap*(cols+1))/cols, ch=(H-gap*(rows+1))/rows;
-    if(cw<18||ch<14) continue;
-    var fit=fitCell(cw,ch,wRatio); if(!fit) continue;
-    var wasted=cols*rows-n;
-    var aspPen=1-0.10*Math.min(1.2,Math.abs(Math.log((cw/ch)/1.7)));
-    var score=fit.font*(1-0.012*wasted)*aspPen;
-    if(!best||score>best.score) best={cols:cols,rows:rows,gap:gap,font:fit.font,mode:fit.mode,px:fit.px,py:fit.py,score:score};
-  }
-  return best;
-}
-function fitNames(el){
-  el.querySelectorAll('.nm').forEach(function(nm){
-    nm.style.fontSize='';
-    var f=parseFloat(getComputedStyle(nm).fontSize), guard=0;
-    while(nm.scrollWidth>nm.clientWidth+1 && f>5 && guard++<60){ f=Math.max(5,f*0.93); nm.style.fontSize=f.toFixed(2)+'px'; }
-  });
-}
-function paintGrid(el,view,animate){
-  var map={}; view.students.forEach(function(s){ map[s.id]=s.completed; });
-  el.querySelectorAll('.sBtn').forEach(function(b){
-    var done=!!map[b.dataset.id], was=b.classList.contains('done');
-    if(was!==done){
-      b.classList.toggle('done',done);
-      if(animate){ b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+/* ---------- 저장 요청 식별자 (google.js 사용) ---------- */
+function generateUUID(){
+  try{
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    if (window.crypto && crypto.getRandomValues){
+      var b = new Uint8Array(16);
+      crypto.getRandomValues(b);
+      b[6] = (b[6] & 0x0f) | 0x40;
+      b[8] = (b[8] & 0x3f) | 0x80;
+      var h = [];
+      for (var i = 0; i < 16; i++) h.push((b[i] + 0x100).toString(16).slice(1));
+      return h.slice(0,4).join('') + '-' + h.slice(4,6).join('') + '-' +
+             h.slice(6,8).join('') + '-' + h.slice(8,10).join('') + '-' + h.slice(10,16).join('');
     }
-    var st=b.querySelector('.st'), txt=done?'✓ 완료':'';
-    if(st.textContent!==txt) st.textContent=txt;
+  }catch(e){}
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c){
+    var r = Math.random() * 16 | 0;
+    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
   });
 }
-function renderGrid(el,view,interactive){
-  var W=el.clientWidth,H=el.clientHeight;
-  var names=view.students.map(function(s){ return s.name; });
-  var g=computeGrid(names,W,H);
-  if(!g){ el.innerHTML=''; el.dataset.sig='(none)'; return null; }
-  var sig=[W,H,names.join(','),g.cols,g.rows,g.font.toFixed(2),g.mode].join('|');
-  if(el.dataset.sig!==sig){
-    el.dataset.sig=sig;
-    el.style.gridTemplateColumns='repeat('+g.cols+',1fr)';
-    el.style.gridAutoRows='1fr';
-    el.style.gap=g.gap+'px'; el.style.padding=g.gap+'px';
-    el.style.setProperty('--nf',g.font.toFixed(2)+'px');
-    el.style.setProperty('--sf',(g.font*0.44).toFixed(2)+'px');
-    el.style.setProperty('--bf',(g.font*0.6).toFixed(2)+'px');
-    el.style.setProperty('--nb',(g.font*1.15).toFixed(2)+'px');
-    el.style.setProperty('--px',g.px.toFixed(1)+'px');
-    el.style.setProperty('--py',g.py.toFixed(1)+'px');
-    el.classList.toggle('lay-v',g.mode==='v');
-    el.classList.toggle('lay-h',g.mode==='h');
-    var tag=interactive?'button':'div';
-    el.innerHTML=view.students.map(function(s){
-      return '<'+tag+' class="sBtn" data-id="'+s.id+'"'+(interactive?' type="button"':'')+'>'+
-        '<span class="num">'+s.number+'</span><span class="nm">'+esc(s.name)+'</span><span class="st"></span></'+tag+'>';
-    }).join('');
-    fitNames(el);
+
+/* 중복·변경 감지용 결정적 해시 (암호화 용도 아님) */
+function simpleHash(str){
+  var s = String(str == null ? '' : str);
+  function fnv(seed){
+    var h = seed >>> 0;
+    for (var i = 0; i < s.length; i++){
+      h ^= s.charCodeAt(i);
+      h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+    }
+    return ('00000000' + h.toString(16)).slice(-8);
   }
-  paintGrid(el,view,interactive);
-  g.shrunk=[].some.call(el.querySelectorAll('.nm'),function(e){ return !!e.style.fontSize; });
-  return g;
+  return fnv(0x811c9dc5) + fnv(0x01000193);
 }
+
+/* ---------- 토스트 ---------- */
+var _toastTimer = 0;
+function toast(msg, actLabel, actFn, ms){
+  var el = $('toast');
+  if (!el) return;
+  clearTimeout(_toastTimer);
+  el.innerHTML = '';
+  var span = document.createElement('span');
+  span.textContent = msg;
+  el.appendChild(span);
+  if (actLabel && typeof actFn === 'function'){
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tAct';
+    b.textContent = actLabel;
+    b.addEventListener('click', function(){
+      clearTimeout(_toastTimer);
+      el.classList.remove('show');
+      actFn();
+    });
+    el.appendChild(b);
+  }
+  el.classList.add('show');
+  _toastTimer = setTimeout(function(){ el.classList.remove('show'); }, ms || 2800);
+}
+
+/* ---------- 학생 버튼 격자 엔진 ----------
+   el   : .sGrid 요소 (#stuGrid 또는 #pvGrid)
+   v    : { students:[{id,number,name,completed}], ... }
+   interactive : 학생 창 true, 교사 미리보기 false
+   반환 : { cols, rows, shrunk } 또는 null
+   style.css 가 사용하는 --nf --nb --bf --sf --py --px 와 lay-h / lay-v 를 설정합니다. */
+function renderGrid(el, v, interactive){
+  if (!el || !v) return null;
+  var list = v.students || [];
+
+  if (!list.length){
+    el.innerHTML = '';
+    el.className = 'sGrid';
+    el.style.gridTemplateColumns = '';
+    el.style.gridTemplateRows = '';
+    el._sig = null;
+    el._prev = null;
+    return null;
+  }
+
+  var W = el.clientWidth, H = el.clientHeight;
+  if (W < 24 || H < 24){
+    if (!el._gridRetry){
+      el._gridRetry = true;
+      requestAnimationFrame(function(){
+        el._gridRetry = false;
+        renderGrid(el, v, interactive);
+      });
+    }
+    return null;
+  }
+
+  var n = list.length, maxLen = 1, i;
+  for (i = 0; i < n; i++){
+    var L = String(list[i].name || '').length;
+    if (L > maxLen) maxLen = L;
+  }
+
+  var gap = Math.max(3, Math.round(Math.min(W, H) * 0.014));
+  var best = null;
+
+  for (var cols = 1; cols <= n; cols++){
+    var rows = Math.ceil(n / cols);
+    var cw = (W - gap * (cols - 1)) / cols;
+    var ch = (H - gap * (rows - 1)) / rows;
+    if (cw < 22 || ch < 22) continue;
+
+    var pad = Math.max(2, Math.min(14, Math.min(cw, ch) * 0.06));
+    var horiz = (cw / ch) >= 1.85;
+    var nf, nb, sf;
+
+    if (horiz){
+      nb = Math.min(cw * 0.30, (ch - pad * 2) * 0.52);
+      nf = Math.min((cw - pad * 2 - nb) / (maxLen + 0.3), (ch - pad * 2) * 0.40);
+      sf = Math.min((ch - pad * 2) * 0.19, nf * 0.5);
+    } else {
+      nb = Math.min(cw * 0.50, ch * 0.32);
+      nf = Math.min((cw - pad * 2) / maxLen, ch * 0.24);
+      sf = Math.min(ch * 0.13, nf * 0.52);
+    }
+    if (nb < 12 || nf < 6 || sf < 5) continue;
+
+    var empty = cols * rows - n;
+    var score = nf - empty * 0.35;
+    if (!best || score > best.score + 0.001){
+      best = { cols:cols, rows:rows, horiz:horiz, nf:nf, nb:nb, sf:sf, pad:pad, score:score };
+    }
+  }
+  if (!best) return null;
+
+  var shrunk = best.nf < 9;
+  var NF = Math.min(64, Math.max(9, best.nf));
+  var NB = Math.min(96, Math.max(14, best.nb));
+  var SF = Math.min(28, Math.max(8, best.sf));
+  var BF = Math.max(8, NB * 0.46);
+  var PY = Math.max(2, best.pad);
+  var PX = Math.max(3, best.pad);
+
+  var sig = [best.cols, best.rows, best.horiz ? 'h' : 'v',
+             NF.toFixed(2), NB.toFixed(2), SF.toFixed(2), BF.toFixed(2),
+             PY.toFixed(2), PX.toFixed(2), gap,
+             list.map(function(s){ return s.id + ':' + s.number + ':' + s.name; }).join('|')
+            ].join('#');
+
+  var byId = {};
+  for (i = 0; i < n; i++) byId[list[i].id] = list[i];
+
+  if (sig !== el._sig){
+    el._sig = sig;
+    el.className = 'sGrid ' + (best.horiz ? 'lay-h' : 'lay-v');
+    el.style.gridTemplateColumns = 'repeat(' + best.cols + ',minmax(0,1fr))';
+    el.style.gridTemplateRows = 'repeat(' + best.rows + ',minmax(0,1fr))';
+    el.style.gap = gap + 'px';
+    el.style.setProperty('--nf', NF.toFixed(2) + 'px');
+    el.style.setProperty('--nb', NB.toFixed(2) + 'px');
+    el.style.setProperty('--bf', BF.toFixed(2) + 'px');
+    el.style.setProperty('--sf', SF.toFixed(2) + 'px');
+    el.style.setProperty('--py', PY.toFixed(2) + 'px');
+    el.style.setProperty('--px', PX.toFixed(2) + 'px');
+    el.style.pointerEvents = interactive ? '' : 'none';
+
+    var rem = n % best.cols;
+    var lastStart = rem ? n - rem : -1;
+    var offset = rem ? Math.floor((best.cols - rem) / 2) : 0;
+
+    var html = [];
+    for (i = 0; i < n; i++){
+      var s = list[i];
+      var pos = (i === lastStart && offset > 0) ? ' style="grid-column-start:' + (offset + 1) + '"' : '';
+      html.push(
+        '<button type="button" class="sBtn' + (s.completed ? ' done' : '') + '"' +
+        ' data-id="' + esc(s.id) + '"' + pos +
+        ' aria-pressed="' + (s.completed ? 'true' : 'false') + '"' +
+        ' aria-label="' + esc(s.number + '번 ' + s.name + (s.completed ? ' 완료' : ' 미완료')) + '"' +
+        (interactive ? '' : ' tabindex="-1"') + '>' +
+        '<span class="num">' + esc(s.number) + '</span>' +
+        '<span class="nm">' + esc(s.name) + '</span>' +
+        '<span class="st">' + (s.completed ? '✓ 완료' : '') + '</span>' +
+        '</button>'
+      );
+    }
+    el.innerHTML = html.join('');
+
+    var prev = {};
+    for (i = 0; i < n; i++) prev[list[i].id] = !!list[i].completed;
+    el._prev = prev;
+    return { cols:best.cols, rows:best.rows, shrunk:shrunk };
+  }
+
+  /* 배치 유지 — 완료 상태만 갱신 (press 피드백 보존) */
+  var prevMap = el._prev || {}, nextMap = {};
+  var btns = el.querySelectorAll('.sBtn');
+  for (i = 0; i < btns.length; i++){
+    (function(b){
+      var s = byId[b.dataset.id];
+      if (!s) return;
+      var done = !!s.completed, was = !!prevMap[b.dataset.id];
+      if (b.classList.contains('done') !== done) b.classList.toggle('done', done);
+      b.setAttribute('aria-pressed', done ? 'true' : 'false');
+      b.setAttribute('aria-label', s.number + '번 ' + s.name + (done ? ' 완료' : ' 미완료'));
+      var st = b.querySelector('.st'), txt = done ? '✓ 완료' : '';
+      if (st && st.textContent !== txt) st.textContent = txt;
+      if (done && !was){
+        b.classList.remove('pop');
+        void b.offsetWidth;
+        b.classList.add('pop');
+        b.addEventListener('animationend', function(){ b.classList.remove('pop'); }, { once:true });
+      }
+      nextMap[b.dataset.id] = done;
+    })(btns[i]);
+  }
+  el._prev = nextMap;
+
+  return { cols:best.cols, rows:best.rows, shrunk:shrunk };
+}
+
+/* ---------- 출처 경고 ---------- */
+(function(){
+  var w = $('fileWarn');
+  if (w) w.style.display = GOOD ? 'none' : 'block';
+})();
