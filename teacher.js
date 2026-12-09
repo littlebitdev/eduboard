@@ -1,6 +1,7 @@
 /* teacher.js — 교사용 창 (유일한 데이터 주인)
    버전: 4.0.2
-   IndexedDB 소유 · 명단/탭 관리 · postMessage 동기화 · Google 확정 저장 · 학생별 누적 조회 */
+   IndexedDB 소유 · 명단/탭 관리 · postMessage 동기화 · Google 확정 저장
+   누적 기록(매트릭스/요약) 조회 · 스프레드시트 초기화 */
 (function(){
   "use strict";
   if (IS_STUDENT) return;
@@ -32,7 +33,8 @@
   function enqueue(fn){queue=queue.then(fn).catch(e=>console.error(e));return queue;}
 
   let gSave={status:'IDLE',workId:null,requestId:null,payloadHash:null,rev:0,payload:null};
-  let statsData=null, statsSort='number', statsOpen=null;
+  let recData=null, recOpen=null;
+  const recF={kind:'all',period:'',activity:'',sort:'number',mode:'matrix'};
 
   /* ---------- IndexedDB ---------- */
   function openDB(){return new Promise((res,rej)=>{
@@ -592,7 +594,7 @@
         if(S.settings.activeTab===id)S.settings.activeTab=nb.id;
         if(S.studentCurrentTab===id)S.studentCurrentTab=nb.id;
         rest.forEach((x,i)=>{x.order=i+1;});
-        if(gSave.workId&&w&&gSave.workId===w.id){gSave={status:'IDLE',workId:null,requestId:null,payloadHash:null,rev:0,payload:null};clearPending();hideUncertain();}
+        if(gSave.workId&&w&&gSave.workId===w.id){resetSave();clearPending();hideUncertain();}
         tSig=null;
         commitChange('「'+t.title+'」 탭을 삭제했습니다.',snap);
       },true);
@@ -748,7 +750,7 @@
       sb.disabled=true; lb.disabled=true;
       $('gTestBtn').disabled=true; $('gSaveCfgBtn').disabled=true;
       $('gLastSaved').textContent='—';
-      gMsg('google.js를 불러오지 못했습니다. 기본 기능은 그대로 사용할 수 있습니다.','warn');
+      gMsg('google.js를 불러오지 못했습니다. 명단·탭·터치 기본 기능은 그대로 사용할 수 있습니다.','warn');
       return;
     }
 
@@ -771,11 +773,13 @@
     if(gSave.status==='SAVING'){ sb.disabled=true; lb.disabled=true; sb.textContent='저장 중…'; }
     else { sb.disabled=!valid; lb.disabled=!valid; sb.textContent='저장'; }
     $('gTestBtn').disabled=false; $('gSaveCfgBtn').disabled=false;
-    const st=$('gStatsBtn'); if(st)st.disabled=!valid;
+    const rb=$('gRecordsBtn'), xb=$('gResetBtn');
+    if(rb)rb.disabled=!valid;
+    if(xb)xb.disabled=!valid;
 
     $('gLastSaved').innerHTML=w&&w.savedAt
       ? '<b>'+esc(fmtT(w.savedAt))+'</b> · 학생 '+(w.savedCount||0)+'명 기록 저장'+(dirty?' · 이후 변경 미저장':'')
-      : '저장 기록 없음 — [저장]을 누르면 학생별 완료 기록이 시트에 쌓입니다';
+      : '저장 기록 없음 — [저장]을 누르면 학생별 완료 기록이 시트 [기록]에 쌓입니다';
   }
 
   $('gTestBtn').addEventListener('click',async()=>{
@@ -867,13 +871,14 @@
       const cnt=payload.records.length;
       markSaved(wid,rev0,r,cnt);
       resetSave(); clearPending(); hideUncertain();
+      recData=null;
       saveAll(); renderTeacher();
       const done=payload.records.filter(x=>x.completed).length;
       const extra=(S.works[wid]&&S.works[wid].revision>rev0)?' 저장 중 생긴 변경은 미저장으로 남습니다.':'';
       toast(r.status==='ALREADY_WRITTEN'
         ? '✓ 이미 저장된 요청입니다 — 중복 기록 없음'
         : '✓ 확정 저장 — [기록] 시트에 학생 '+cnt+'명 (완료 '+done+'명)'+extra,
-        '누적 보기', ()=>openStats(), 9000);
+        '누적 보기', ()=>openRecords(), 9000);
     }else if(r.status==='UNCERTAIN'||r.status==='SERVER_ERROR'){
       gSave={status:'UNCERTAIN',workId:wid,requestId:r.request_id,payloadHash:r.payload_hash,rev:rev0,payload:payload};
       persistPending();
@@ -911,7 +916,7 @@
     if(r.success){
       const wid=gSave.workId, rev=gSave.rev, cnt=gSave.payload.records.length;
       markSaved(wid,rev,r,cnt);
-      resetSave(); clearPending(); hideUncertain(); saveAll(); renderTeacher();
+      resetSave(); clearPending(); hideUncertain(); recData=null; saveAll(); renderTeacher();
       toast('✓ 재시도 성공 — 학생 '+cnt+'명 기록이 저장되었습니다.');
     }else{
       $('saveUncertainMsg').textContent='재시도 실패: '+(r.message||'오류')+' — 임시 데이터는 유지됩니다.';
@@ -1020,130 +1025,177 @@
   }
   $('gLoadClose').addEventListener('click',()=>$('gLoadModal').classList.remove('show'));
 
-  /* ================= 학생별 누적 기록 ================= */
+  /* ================= 누적 기록 (매트릭스 · 요약) ================= */
 
-  function ensureStatsUI(){
-    if($('gStatsModal'))return;
+  function rateColor(r){ return r>=0.9?'var(--bright)':r>=0.6?'var(--amberD)':'var(--bad)'; }
+  function rateBg(r){ return r>=0.9?'#e3f4e9':r>=0.6?'#fdf3dc':'#fbe7e7'; }
+
+  function ensureRecordsUI(){
+    if($('gRecModal'))return;
 
     const card=$('googleCard');
-    if(card && !$('gStatsBtn')){
+    if(card && !$('gRecordsBtn')){
       const row=Array.from(card.querySelectorAll('.setRow')).find(r=>r.querySelector('#gTestBtn'));
-      const b=document.createElement('button');
-      b.type='button'; b.className='btn green small'; b.id='gStatsBtn';
-      b.textContent='학생별 누적 기록';
-      if(row)row.appendChild(b); else card.appendChild(b);
-      b.addEventListener('click',openStats);
+      const b1=document.createElement('button');
+      b1.type='button'; b1.className='btn green small'; b1.id='gRecordsBtn';
+      b1.textContent='누적 기록 보기';
+      const b2=document.createElement('button');
+      b2.type='button'; b2.className='btn dangerGhost small'; b2.id='gResetBtn';
+      b2.textContent='스프레드시트 초기화';
+      if(row){ row.appendChild(b1); row.appendChild(b2); }
+      else { card.appendChild(b1); card.appendChild(b2); }
+      b1.addEventListener('click',openRecords);
+      b2.addEventListener('click',openReset);
 
       const note=document.createElement('div');
       note.className='hint';
-      note.innerHTML='<b>[저장]이 하는 일</b> — 현재 탭의 학생별 완료/미완료 결과를 시트 <b>[기록]</b>에 학생 1명당 1행으로 남깁니다. '+
-        '같은 탭을 다시 저장하면 이전 행은 <b>[이력]</b>으로 옮겨 보관합니다. '+
-        '<b>[요약]</b>은 저장 단위 한 줄, <b>[저장로그]</b>는 중복 전송 방지용입니다.<br>'+
-        '쌓인 결과는 <b>[학생별 누적 기록]</b>에서 번호·이름별로 모아 봅니다.';
+      note.innerHTML='<b>[저장]이 하는 일</b> — 현재 탭의 학생별 완료/미완료를 시트 <b>[기록]</b>에 학생 1명당 1행으로 남깁니다. '+
+        '같은 탭을 다시 저장하면 이전 행은 <b>[이력]</b>으로 옮겨 보관합니다.<br>'+
+        '시트 <b>[매트릭스]</b>는 번호 × 활동 ○✕ 표(월별 열 접기), <b>[누적요약]</b>은 월·분기·학기·연간 합계입니다. '+
+        '시트에는 이름이 없고 번호만 있습니다. 이름은 아래 [누적 기록 보기]에서 이 PC 명단과 연결해 표시합니다.';
       card.appendChild(note);
     }
 
     const m=document.createElement('div');
-    m.className='modal'; m.id='gStatsModal';
+    m.className='modal'; m.id='gRecModal';
     m.innerHTML=
       '<div class="mCard wide">'+
-      '<h3>학생별 누적 기록</h3>'+
-      '<div class="mSub">시트 <b>[기록]</b>에 쌓인 확정 저장 결과를 학생별로 합산합니다. 행을 누르면 활동별 내역이 펼쳐집니다. 이름은 이 PC 명단에서 가져오며 시트에는 이름이 없습니다.</div>'+
+      '<h3>누적 기록</h3>'+
+      '<div class="mSub">시트 <b>[기록]</b>에 쌓인 확정 저장 결과를 모아서 봅니다. 이름은 이 PC 명단에서만 가져오며 시트에는 이름이 없습니다. '+
+        '<b>매트릭스</b>는 활동별 ○✕, <b>요약</b>은 학생별 합계입니다.</div>'+
       '<div class="setRow" style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center">'+
-        '<label style="margin:0;gap:6px">활동 <select id="gStatsAct" style="width:auto;min-width:130px"><option value="">전체</option></select></label>'+
-        '<label style="margin:0;gap:6px">시작 <input id="gStatsFrom" type="date" style="width:auto;padding:6px 9px;border:2px solid var(--line);border-radius:9px;font:inherit"></label>'+
-        '<label style="margin:0;gap:6px">끝 <input id="gStatsTo" type="date" style="width:auto;padding:6px 9px;border:2px solid var(--line);border-radius:9px;font:inherit"></label>'+
-        '<label style="margin:0;gap:6px">정렬 <select id="gStatsSort" style="width:auto;min-width:120px">'+
+        '<div class="viewSwitch" style="margin:0;padding:4px">'+
+          '<button type="button" id="recModeM">매트릭스</button>'+
+          '<button type="button" id="recModeS">요약</button>'+
+        '</div>'+
+        '<label style="margin:0;gap:6px">기간 <select id="recKind" style="width:auto;min-width:104px">'+
+          '<option value="all">전체</option><option value="month">월</option>'+
+          '<option value="quarter">분기</option><option value="semester">학기</option></select></label>'+
+        '<label style="margin:0;gap:6px"><select id="recPeriod" style="width:auto;min-width:130px"></select></label>'+
+        '<label style="margin:0;gap:6px">활동 <select id="recAct" style="width:auto;min-width:140px"><option value="">전체</option></select></label>'+
+        '<label style="margin:0;gap:6px">정렬 <select id="recSort" style="width:auto;min-width:130px">'+
           '<option value="number">번호순</option><option value="rate">완료율 낮은순</option>'+
           '<option value="rateDesc">완료율 높은순</option><option value="name">이름순</option></select></label>'+
-        '<button class="btn ghost small" id="gStatsReload" type="button">새로고침</button>'+
-        '<button class="btn ghost small" id="gStatsCsv" type="button">CSV 내려받기</button>'+
+        '<button class="btn ghost small" id="recReload" type="button">새로고침</button>'+
+        '<button class="btn ghost small" id="recCsv" type="button">CSV</button>'+
       '</div>'+
-      '<div class="chips" id="gStatsSummary" style="margin-bottom:10px"></div>'+
-      '<div class="tListWrap" style="max-height:min(50vh,430px)">'+
-        '<table class="tTable"><thead><tr>'+
-        '<th class="cNum">번호</th><th>이름</th><th style="width:170px">누적 완료</th>'+
-        '<th class="cCnt">완료율</th><th class="cCnt">참여</th><th class="cDate">최근 날짜</th>'+
-        '</tr></thead><tbody id="gStatsBody"></tbody></table>'+
+      '<div class="chips" id="recSummary" style="margin-bottom:10px"></div>'+
+      '<div class="tListWrap" id="recWrap" style="max-height:min(52vh,440px)">'+
+        '<table class="tTable" id="recTable"><thead id="recHead"></thead><tbody id="recBody"></tbody></table>'+
       '</div>'+
-      '<div class="qMsg" id="gStatsMsg" aria-live="polite"></div>'+
-      '<div class="mRow"><span class="pill mute" id="gStatsState">조회 전</span><span class="sp"></span>'+
-      '<button class="btn green" id="gStatsClose" type="button">닫기</button></div>'+
+      '<div class="qMsg" id="recMsg" aria-live="polite"></div>'+
+      '<div class="mRow"><span class="pill mute" id="recState">조회 전</span><span class="sp"></span>'+
+      '<button class="btn green" id="recClose" type="button">닫기</button></div>'+
       '</div>';
     document.body.appendChild(m);
 
-    $('gStatsClose').addEventListener('click',()=>m.classList.remove('show'));
-    $('gStatsReload').addEventListener('click',loadStats);
-    $('gStatsCsv').addEventListener('click',statsCsv);
-    $('gStatsAct').addEventListener('change',loadStats);
-    $('gStatsFrom').addEventListener('change',loadStats);
-    $('gStatsTo').addEventListener('change',loadStats);
-    $('gStatsSort').addEventListener('change',()=>{statsSort=$('gStatsSort').value;renderStats();});
-    $('gStatsBody').addEventListener('click',e=>{
+    $('recClose').addEventListener('click',()=>m.classList.remove('show'));
+    $('recReload').addEventListener('click',loadRecords);
+    $('recCsv').addEventListener('click',recordsCsv);
+    $('recModeM').addEventListener('click',()=>{recF.mode='matrix';recOpen=null;renderRecords();});
+    $('recModeS').addEventListener('click',()=>{recF.mode='summary';recOpen=null;renderRecords();});
+    $('recKind').addEventListener('change',()=>{recF.kind=$('recKind').value;recF.period='';fillPeriodOptions();renderRecords();});
+    $('recPeriod').addEventListener('change',()=>{recF.period=$('recPeriod').value;renderRecords();});
+    $('recAct').addEventListener('change',()=>{recF.activity=$('recAct').value;renderRecords();});
+    $('recSort').addEventListener('change',()=>{recF.sort=$('recSort').value;renderRecords();});
+    $('recBody').addEventListener('click',e=>{
+      if(recF.mode!=='summary')return;
       const tr=e.target.closest('tr[data-key]'); if(!tr)return;
-      statsOpen = statsOpen===tr.dataset.key ? null : tr.dataset.key;
-      renderStats();
+      recOpen = recOpen===tr.dataset.key ? null : tr.dataset.key;
+      renderRecords();
     });
   }
 
-  function openStats(){
-    if(!HAS_GOOGLE||!GoogleSync.isConfigValid()){toast('Google 설정을 먼저 완료하세요.');return;}
-    ensureStatsUI();
-    const sel=$('gStatsAct'), keep=sel.value;
-    const seen={}, opts=['<option value="">전체</option>'];
-    sortedTabs().forEach(t=>{ seen[t.id]=1; opts.push('<option value="'+esc(t.id)+'">'+esc(t.title)+'</option>'); });
-    if(statsData&&statsData.activities) statsData.activities.forEach(a=>{
-      if(a.activity_id&&!seen[a.activity_id]) opts.push('<option value="'+esc(a.activity_id)+'">'+esc(a.activity_title)+'</option>');
+  function fillPeriodOptions(){
+    const sel=$('recPeriod'); if(!sel)return;
+    if(recF.kind==='all'){ sel.innerHTML='<option value="">전체 기간</option>'; sel.disabled=true; recF.period=''; return; }
+    sel.disabled=false;
+    const list=(recData&&recData.periods)?(recF.kind==='month'?recData.periods.months
+      :recF.kind==='quarter'?recData.periods.quarters:recData.periods.semesters):[];
+    const opts=(list||[]).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.label)+'</option>');
+    sel.innerHTML=opts.join('')||'<option value="">해당 기간 없음</option>';
+    if(!recF.period||!opts.length||!(list||[]).some(p=>p.id===recF.period)){
+      recF.period=(list&&list.length)?list[list.length-1].id:'';
+    }
+    sel.value=recF.period;
+  }
+
+  function fillRecordActivities(){
+    const sel=$('recAct'); if(!sel)return;
+    const seen={}, opts=['<option value="">전체 활동</option>'];
+    ((recData&&recData.columns)||[]).forEach(c=>{
+      if(c.activity_id&&!seen[c.activity_id]){ seen[c.activity_id]=1;
+        opts.push('<option value="'+esc(c.activity_id)+'">'+esc(c.title||c.label)+'</option>'); }
     });
     sel.innerHTML=opts.join('');
-    sel.value=keep&&Array.from(sel.options).some(o=>o.value===keep)?keep:'';
-    $('gStatsSort').value=statsSort;
-    $('gStatsModal').classList.add('show');
-    if(!statsData)loadStats(); else renderStats();
+    sel.value=recF.activity&&seen[recF.activity]?recF.activity:'';
+    recF.activity=sel.value;
   }
 
-  async function loadStats(){
-    ensureStatsUI();
-    const b=$('gStatsReload'); b.disabled=true; b.textContent='조회 중…';
-    $('gStatsState').textContent='조회 중'; $('gStatsState').className='pill mute';
-    const r=await gCall('stats',{
-      activity_id:$('gStatsAct').value||null,
-      from:$('gStatsFrom').value||null,
-      to:$('gStatsTo').value||null
-    },30000);
+  function openRecords(){
+    if(!HAS_GOOGLE||!GoogleSync.isConfigValid()){toast('Google 설정을 먼저 완료하세요.');return;}
+    ensureRecordsUI();
+    $('recKind').value=recF.kind; $('recSort').value=recF.sort;
+    $('gRecModal').classList.add('show');
+    if(!recData)loadRecords();
+    else { fillPeriodOptions(); fillRecordActivities(); renderRecords(); }
+  }
+
+  async function loadRecords(){
+    ensureRecordsUI();
+    const b=$('recReload'); b.disabled=true; b.textContent='조회 중…';
+    $('recState').textContent='조회 중'; $('recState').className='pill mute';
+    const r=await gCall('matrix',{},30000);
     b.disabled=false; b.textContent='새로고침';
     if(!r.success){
-      $('gStatsState').textContent='조회 실패'; $('gStatsState').className='pill warn';
-      $('gStatsBody').innerHTML='<tr><td colspan="6" class="rEmpty">누적 기록을 가져오지 못했습니다.</td></tr>';
-      $('gStatsSummary').innerHTML='';
-      $('gStatsMsg').textContent='✗ '+(r.message||r.error||'오류')+' — 서버가 stats 기능을 지원하지 않으면 Code.gs를 최신본으로 배포하세요.';
-      $('gStatsMsg').className='qMsg warn';
+      $('recState').textContent='조회 실패'; $('recState').className='pill warn';
+      $('recHead').innerHTML=''; $('recSummary').innerHTML='';
+      $('recBody').innerHTML='<tr><td class="rEmpty">누적 기록을 가져오지 못했습니다.</td></tr>';
+      $('recMsg').textContent='✗ '+(r.message||r.error||'오류')+' — 서버가 matrix 기능을 지원하지 않으면 Code.gs를 최신본으로 배포하세요.';
+      $('recMsg').className='qMsg warn';
       return;
     }
-    statsData=r;
-    $('gStatsState').textContent='학생 '+(r.students||[]).length+'명';
-    $('gStatsState').className='pill ok';
-    $('gStatsMsg').textContent='✓ 저장 단위 '+(r.work_count||0)+'개 · 학생 기록 '+(r.record_count||0)+'행을 합산했습니다.';
-    $('gStatsMsg').className='qMsg ok';
-    renderStats();
+    recData=r;
+    fillPeriodOptions(); fillRecordActivities();
+    $('recState').textContent='학생 '+(r.rows||[]).length+'명 · 활동 '+(r.columns||[]).length+'개';
+    $('recState').className='pill ok';
+    $('recMsg').textContent='✓ 시트 [기록] '+ (r.record_count||0) +'행을 기준으로 합산했습니다.';
+    $('recMsg').className='qMsg ok';
+    renderRecords();
   }
 
-  function statsRows(){
-    if(!statsData||!statsData.students)return [];
+  function recCols(){
+    if(!recData||!recData.columns)return [];
+    return recData.columns.filter(function(c){
+      if(recF.activity && c.activity_id!==recF.activity) return false;
+      if(recF.kind!=='all' && recF.period && c[recF.kind]!==recF.period) return false;
+      return true;
+    });
+  }
+
+  function recRows(cols){
+    if(!recData||!recData.rows)return [];
     const byId={}, byNum={};
     S.students.forEach(s=>{byId[s.id]=s;byNum[s.number]=s;});
-    let rows=statsData.students.map(s=>{
-      const local=byId[s.student_id]||byNum[Number(s.student_number)]||null;
-      const total=Number(s.total)||0, done=Number(s.done)||0;
-      return {
-        key:s.student_id||('num:'+s.student_number),
-        number:Number(s.student_number)|| (local?local.number:0),
-        name:local?local.name:'(명단 없음)',
-        matched:!!local, total:total, done:done,
-        rate:total?done/total:0,
-        works:Number(s.work_count)||0,
-        last:s.last_date||'', acts:s.activities||[]
-      };
+    const idx={}; cols.forEach(c=>{ idx[c.key]=recData.columns.findIndex(x=>x.key===c.key); });
+    let rows=recData.rows.map(function(r){
+      const local=byId[r.student_id]||byNum[Number(r.student_number)]||null;
+      let done=0,target=0,last='',acts={};
+      cols.forEach(function(c){
+        const v=r.cells[idx[c.key]];
+        if(v===undefined||v<0)return;
+        target++; if(v===1)done++;
+        if(c.date&&c.date>last)last=c.date;
+        const aid=c.activity_id||c.title;
+        if(!acts[aid])acts[aid]={title:c.title||c.label,total:0,done:0};
+        acts[aid].total++; if(v===1)acts[aid].done++;
+      });
+      const note = !local ? '명단 없음' : (!local.active ? '비활성' : (r.note||''));
+      return { key:r.student_id||('num:'+r.student_number),
+        number:Number(r.student_number)||(local?local.number:0),
+        name:local?local.name:'(명단 없음)', matched:!!local, note:note,
+        cells:r.cells, done:done, target:target, rate:target?done/target:0,
+        last:last, acts:Object.keys(acts).map(k=>acts[k]).sort((a,b)=>a.title.localeCompare(b.title,'ko')) };
     });
     const cmp={
       number:(a,b)=>a.number-b.number,
@@ -1151,66 +1203,231 @@
       rateDesc:(a,b)=>b.rate-a.rate||a.number-b.number,
       name:(a,b)=>a.name.localeCompare(b.name,'ko')||a.number-b.number
     };
-    return rows.sort(cmp[statsSort]||cmp.number);
+    return rows.sort(cmp[recF.sort]||cmp.number);
   }
 
-  function renderStats(){
-    const rows=statsRows(), body=$('gStatsBody');
-    const sum=$('gStatsSummary');
-    if(!rows.length){
-      body.innerHTML='<tr><td colspan="6" class="rEmpty">아직 쌓인 기록이 없습니다.<br>학생이 버튼을 누른 뒤 상단 <b>[저장]</b>을 누르면 여기에 누적됩니다.</td></tr>';
-      sum.innerHTML=''; return;
+  function renderRecords(){
+    if(!recData)return;
+    $('recModeM').classList.toggle('on',recF.mode==='matrix');
+    $('recModeS').classList.toggle('on',recF.mode==='summary');
+    const cols=recCols(), rows=recRows(cols);
+    const head=$('recHead'), body=$('recBody'), sum=$('recSummary');
+
+    if(!cols.length||!rows.length){
+      head.innerHTML='';
+      body.innerHTML='<tr><td class="rEmpty">선택한 기간·활동에 확정 저장된 기록이 없습니다.<br>기간을 <b>전체</b>로 바꾸거나, 학생이 버튼을 누른 뒤 상단 <b>[저장]</b>을 눌러 기록을 쌓으세요.</td></tr>';
+      sum.innerHTML='';
+      return;
     }
-    const totDone=rows.reduce((a,r)=>a+r.done,0), totAll=rows.reduce((a,r)=>a+r.total,0);
-    const full=rows.filter(r=>r.total>0&&r.done===r.total).length;
-    const zero=rows.filter(r=>r.done===0).length;
+
+    const totDone=rows.reduce((a,r)=>a+r.done,0), totAll=rows.reduce((a,r)=>a+r.target,0);
+    const full=rows.filter(r=>r.target>0&&r.done===r.target).length;
+    const zero=rows.filter(r=>r.target>0&&r.done===0).length;
     const pct=totAll?Math.round(totDone/totAll*100):0;
     sum.innerHTML=
       '<span class="pill ok">전체 완료율 '+pct+'%</span>'+
-      '<span class="pill mute">누적 완료 '+totDone+' / '+totAll+'건</span>'+
-      '<span class="pill ok">모두 완료한 학생 '+full+'명</span>'+
-      '<span class="pill warn">한 번도 완료 안 한 학생 '+zero+'명</span>'+
-      ((statsData.activities||[]).slice(0,6).map(a=>
-        '<span class="pill mute">'+esc(a.activity_title)+' '+a.done+'/'+a.total+'</span>').join(''));
+      '<span class="pill mute">'+totDone+' / '+totAll+'건</span>'+
+      '<span class="pill mute">활동 '+cols.length+'개 · 학생 '+rows.length+'명</span>'+
+      '<span class="pill ok">모두 완료 '+full+'명</span>'+
+      '<span class="pill warn">미완료만 '+zero+'명</span>';
 
-    body.innerHTML=rows.map(r=>{
-      const p=Math.round(r.rate*100);
-      const col=r.rate>=1?'var(--bright)':r.rate>=0.5?'var(--amber)':'var(--bad)';
-      const open=statsOpen===r.key;
-      let html='<tr data-key="'+esc(r.key)+'" class="'+(open?'on':'')+'" style="cursor:pointer">'+
-        '<td><b>'+r.number+'</b></td>'+
-        '<td>'+(r.matched?'':'<span class="pill warn" style="margin-right:6px">번호만</span>')+esc(r.name)+'</td>'+
-        '<td><div style="height:9px;background:#eee7d6;border-radius:999px;overflow:hidden">'+
-          '<i style="display:block;height:100%;width:'+p+'%;background:'+col+'"></i></div>'+
-          '<span style="font-size:11.5px;color:var(--muted);font-weight:700">'+r.done+' / '+r.total+'건</span></td>'+
-        '<td><span class="tCnt" style="color:'+col+'">'+p+'%</span></td>'+
-        '<td><span class="tCnt">'+r.works+'회</span></td>'+
-        '<td class="tDate">'+esc(r.last||'—')+'</td></tr>';
-      if(open){
-        html+='<tr><td colspan="6" style="background:#f7f2e4;padding:10px 12px">'+
-          '<div class="chips">'+(r.acts.length?r.acts.map(a=>{
-            const ap=a.total?Math.round(a.done/a.total*100):0;
-            return '<span class="sChip'+(a.done===a.total&&a.total>0?' done':'')+'">'+
-              (a.done===a.total&&a.total>0?'✓ ':'')+esc(a.activity_title)+' <b>'+a.done+'/'+a.total+'</b> ('+ap+'%)</span>';
-          }).join(''):'<span style="font-size:12.5px;color:var(--muted)">활동 내역이 없습니다.</span>')+'</div></td></tr>';
-      }
-      return html;
-    }).join('');
+    const stickyNum='position:sticky;left:0;z-index:3;background:#f2ede0;min-width:52px;width:52px';
+    const stickyName='position:sticky;left:52px;z-index:3;background:#f2ede0;min-width:96px;width:96px';
+    const cellNum='position:sticky;left:0;z-index:1;background:var(--card);font-weight:800;text-align:center';
+    const cellName='position:sticky;left:52px;z-index:1;background:var(--card);font-weight:700;white-space:nowrap';
+
+    if(recF.mode==='matrix'){
+      head.innerHTML='<tr><th style="'+stickyNum+'">번호</th><th style="'+stickyName+'">이름</th>'+
+        cols.map(c=>'<th title="'+esc(c.date||'')+'" style="min-width:86px;text-align:center">'+esc(c.label)+'</th>').join('')+
+        '<th style="min-width:78px;text-align:center">완료/대상</th><th style="min-width:66px;text-align:center">완료율</th></tr>';
+      body.innerHTML=rows.map(function(r){
+        const tds=cols.map(function(c){
+          const i=recData.columns.findIndex(x=>x.key===c.key);
+          const v=r.cells[i];
+          if(v===undefined||v<0) return '<td style="background:#faf7ef;color:#bdb4a2;text-align:center">－</td>';
+          if(v===1) return '<td style="background:#e3f4e9;color:#188a4e;font-weight:800;text-align:center">○</td>';
+          return '<td style="background:#fbe7e7;color:#c23a3a;font-weight:800;text-align:center">✕</td>';
+        }).join('');
+        const p=Math.round(r.rate*100);
+        return '<tr><td style="'+cellNum+'">'+r.number+'</td>'+
+          '<td style="'+cellName+'">'+esc(r.name)+(r.note?' <span class="pill warn">'+esc(r.note)+'</span>':'')+'</td>'+
+          tds+'<td style="text-align:center;color:var(--muted);font-weight:700">'+r.done+'/'+r.target+'</td>'+
+          '<td style="text-align:center;font-weight:800;background:'+rateBg(r.rate)+';color:'+rateColor(r.rate)+'">'+p+'%</td></tr>';
+      }).join('')+
+      (function(){
+        const t=cols.map(function(c){
+          const i=recData.columns.findIndex(x=>x.key===c.key);
+          let d=0,n=0;
+          rows.forEach(function(r){ const v=r.cells[i]; if(v===undefined||v<0)return; n++; if(v===1)d++; });
+          return '<td style="text-align:center;background:#f2ede0;font-weight:800;color:var(--muted)">'+d+'/'+n+'</td>';
+        }).join('');
+        return '<tr><td style="'+cellNum+';background:#f2ede0"></td><td style="'+cellName+';background:#f2ede0">합계</td>'+t+
+          '<td style="text-align:center;background:#f2ede0;font-weight:800">'+totDone+'/'+totAll+'</td>'+
+          '<td style="text-align:center;background:#f2ede0;font-weight:800;color:'+rateColor(totAll?totDone/totAll:0)+'">'+pct+'%</td></tr>';
+      })();
+    }else{
+      head.innerHTML='<tr><th style="'+stickyNum+'">번호</th><th style="'+stickyName+'">이름</th>'+
+        '<th style="min-width:180px">누적 완료</th><th style="min-width:66px;text-align:center">완료율</th>'+
+        '<th style="min-width:66px;text-align:center">참여</th><th style="min-width:100px">최근 날짜</th></tr>';
+      body.innerHTML=rows.map(function(r){
+        const p=Math.round(r.rate*100), open=recOpen===r.key;
+        let html='<tr data-key="'+esc(r.key)+'" class="'+(open?'on':'')+'" style="cursor:pointer">'+
+          '<td style="'+cellNum+'">'+r.number+'</td>'+
+          '<td style="'+cellName+'">'+esc(r.name)+(r.note?' <span class="pill warn">'+esc(r.note)+'</span>':'')+'</td>'+
+          '<td><div style="height:9px;background:#eee7d6;border-radius:999px;overflow:hidden">'+
+            '<i style="display:block;height:100%;width:'+p+'%;background:'+rateColor(r.rate)+'"></i></div>'+
+            '<span style="font-size:11.5px;color:var(--muted);font-weight:700">'+r.done+' / '+r.target+'건</span></td>'+
+          '<td style="text-align:center;font-weight:800;color:'+rateColor(r.rate)+'">'+p+'%</td>'+
+          '<td style="text-align:center"><span class="tCnt">'+r.target+'회</span></td>'+
+          '<td class="tDate">'+esc(r.last||'—')+'</td></tr>';
+        if(open){
+          html+='<tr><td colspan="6" style="background:#f7f2e4;padding:10px 12px">'+
+            '<div class="chips">'+(r.acts.length?r.acts.map(function(a){
+              const ap=a.total?Math.round(a.done/a.total*100):0;
+              const all=a.total>0&&a.done===a.total;
+              return '<span class="sChip'+(all?' done':'')+'">'+(all?'✓ ':'')+esc(a.title)+' <b>'+a.done+'/'+a.total+'</b> ('+ap+'%)</span>';
+            }).join(''):'<span style="font-size:12.5px;color:var(--muted)">활동 내역이 없습니다.</span>')+'</div></td></tr>';
+        }
+        return html;
+      }).join('');
+    }
   }
 
-  function statsCsv(){
-    const rows=statsRows();
+  function recordsCsv(){
+    const cols=recCols(), rows=recRows(cols);
     if(!rows.length){toast('내려받을 누적 기록이 없습니다.');return;}
-    const head=['번호','이름','누적완료','전체건수','완료율(%)','참여횟수','최근날짜'];
-    const lines=[head.join(',')].concat(rows.map(r=>
-      [r.number,'"'+r.name.replace(/"/g,'""')+'"',r.done,r.total,Math.round(r.rate*100),r.works,r.last].join(',')));
+    let lines;
+    if(recF.mode==='matrix'){
+      const head=['번호','이름'].concat(cols.map(c=>c.label)).concat(['완료','대상','완료율(%)']);
+      lines=[head.map(csvCell).join(',')].concat(rows.map(function(r){
+        const cells=cols.map(function(c){
+          const i=recData.columns.findIndex(x=>x.key===c.key);
+          const v=r.cells[i];
+          return (v===undefined||v<0)?'-':(v===1?'O':'X');
+        });
+        return [r.number,r.name].concat(cells).concat([r.done,r.target,Math.round(r.rate*100)]).map(csvCell).join(',');
+      }));
+    }else{
+      lines=[['번호','이름','완료','대상','완료율(%)','참여횟수','최근날짜'].map(csvCell).join(',')].concat(
+        rows.map(r=>[r.number,r.name,r.done,r.target,Math.round(r.rate*100),r.target,r.last].map(csvCell).join(',')));
+    }
     const blob=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(blob);
-    a.download='누적기록_'+today()+'.csv';
+    a.download='누적기록_'+recF.mode+'_'+today()+'.csv';
     document.body.appendChild(a); a.click();
     setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
     toast('누적 기록 CSV를 내려받았습니다.');
+  }
+  function csvCell(v){
+    const s=String(v==null?'':v);
+    return /[",\r\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s;
+  }
+
+  /* ================= 스프레드시트 초기화 ================= */
+
+  function ensureResetUI(){
+    if($('gResetModal'))return;
+    const m=document.createElement('div');
+    m.className='modal'; m.id='gResetModal';
+    m.innerHTML=
+      '<div class="mCard">'+
+      '<h3>스프레드시트 초기화</h3>'+
+      '<div class="mSub">학년이 끝나 새 학급을 맡을 때 쓰는 기능입니다. 시트의 <b>기록 · 이력 · 요약 · 저장로그</b>가 비워지고, '+
+        '<b>매트릭스 · 누적요약</b>은 빈 상태로 다시 만들어집니다. <b>시스템로그</b>와 <b>백업 시트</b>, <b>토큰 설정</b>은 남습니다.</div>'+
+      '<label>초기화 범위</label>'+
+      '<div id="rsScopes" style="display:flex;flex-direction:column;gap:8px">'+
+        scopeRow('sheets','시트 기록만 초기화','이 PC의 명단 · 활동 탭 · 임시 완료 기록은 그대로 둡니다. 저장 표시만 초기화되어 다시 저장할 수 있게 됩니다.')+
+        scopeRow('marks','시트 + 이 PC 임시 완료 기록','명단과 활동 탭은 남기고, 모든 탭의 완료/미완료 표시를 지웁니다.')+
+        scopeRow('all','새 학년 완전 초기화','시트 + 임시 완료 기록 + <b>학생 명단 + 활동 탭</b>까지 모두 지우고 빈 명단 · 새 탭 1개로 시작합니다.')+
+      '</div>'+
+      '<label class="check" style="margin-top:14px"><input type="checkbox" id="rsBackup" checked> 초기화 전 백업 시트 남기기 (최근 3개 유지)</label>'+
+      '<label for="rsConfirm">마지막 확인 — 아래에 <b>초기화</b> 세 글자를 입력하세요</label>'+
+      '<input id="rsConfirm" type="text" autocomplete="off" spellcheck="false" placeholder="초기화">'+
+      '<div class="qMsg" id="rsMsg" aria-live="polite"></div>'+
+      '<div class="mRow"><button class="btn ghost" id="rsCancel" type="button">취소</button>'+
+      '<button class="btn danger" id="rsRun" type="button" disabled>초기화 실행</button></div>'+
+      '</div>';
+    document.body.appendChild(m);
+
+    $('rsCancel').addEventListener('click',()=>m.classList.remove('show'));
+    $('rsConfirm').addEventListener('input',()=>{
+      $('rsRun').disabled = $('rsConfirm').value.trim()!=='초기화';
+    });
+    $('rsConfirm').addEventListener('keydown',e=>{
+      if(e.key==='Enter'&&!$('rsRun').disabled){e.preventDefault();runReset();}
+    });
+    $('rsRun').addEventListener('click',runReset);
+  }
+
+  function scopeRow(val,title,desc){
+    return '<label style="margin:0;display:flex;gap:9px;align-items:flex-start;border:2px solid var(--line);'+
+      'border-radius:11px;padding:10px 12px;cursor:pointer;background:#fff">'+
+      '<input type="radio" name="rsScope" value="'+val+'"'+(val==='sheets'?' checked':'')+
+      ' style="margin-top:3px;width:16px;height:16px;accent-color:var(--green);flex:none">'+
+      '<span><b style="font-size:13px">'+title+'</b><br>'+
+      '<span style="font-size:11.5px;color:var(--muted);font-weight:600;line-height:1.6">'+desc+'</span></span></label>';
+  }
+
+  function openReset(){
+    if(!HAS_GOOGLE||!GoogleSync.isConfigValid()){toast('Google 설정을 먼저 완료하세요.');return;}
+    ensureResetUI();
+    $('rsConfirm').value=''; $('rsRun').disabled=true;
+    $('rsMsg').textContent=''; $('rsMsg').className='qMsg';
+    document.querySelector('input[name="rsScope"][value="sheets"]').checked=true;
+    $('rsBackup').checked=true;
+    $('gResetModal').classList.add('show');
+  }
+
+  async function runReset(){
+    const txt=$('rsConfirm').value.trim();
+    if(txt!=='초기화'){ $('rsMsg').textContent='확인 문구가 일치하지 않습니다.'; $('rsMsg').className='qMsg warn'; return; }
+    const scope=(document.querySelector('input[name="rsScope"]:checked')||{}).value||'sheets';
+    const backup=$('rsBackup').checked;
+    const btn=$('rsRun'); btn.disabled=true; btn.textContent='초기화 중…';
+    $('rsMsg').textContent='서버에서 시트를 비우는 중입니다…'; $('rsMsg').className='qMsg';
+
+    const r=await gCall('reset',{confirm_text:txt,backup:backup,scope:scope},40000);
+
+    btn.textContent='초기화 실행';
+    if(!r.success){
+      btn.disabled=false;
+      $('rsMsg').textContent='✗ '+(r.message||r.error||'오류')+' — 아무것도 지워지지 않았습니다.';
+      $('rsMsg').className='qMsg warn';
+      return;
+    }
+
+    const snap=(scope==='sheets')?null:snapshotAll();
+    applyLocalReset(scope);
+    try{ localStorage.removeItem('eduboard_rev_map'); }catch(e){}
+    recData=null; resetSave(); clearPending(); hideUncertain();
+    rSig=null; tSig=null;
+    saveAll(); renderTeacher(); sendSnapshot();
+    $('gResetModal').classList.remove('show');
+
+    const msg='✓ 초기화 완료 — 시트에서 '+ (r.deleted_rows||0) +'행 삭제'+
+      (r.backup_sheet?', 백업: '+r.backup_sheet:'')+(scope==='all'?' · 명단과 탭도 비웠습니다':'');
+    if(snap) toast(msg,'로컬 되돌리기',()=>{restoreAll(snap);toast('이 PC 데이터만 되돌렸습니다. 시트는 백업 시트에서 복원하세요.');},12000);
+    else toast(msg,null,null,9000);
+  }
+
+  function applyLocalReset(scope){
+    Object.values(S.works).forEach(function(w){
+      w.savedAt=null; w.savedRevision=0; w.savedCount=0;
+      delete w.lastRequestId; delete w.lastPayloadHash;
+    });
+    if(scope==='sheets') return;
+
+    S.marks={};
+    Object.values(S.works).forEach(function(w){ w.revision=0; w.lastChangeAt=now(); });
+    if(scope!=='all') return;
+
+    S.students=[];
+    S.tabs=[]; S.works={};
+    const tid='a'+rid(), wid='w'+rid();
+    S.tabs=[{id:tid,title:'수업 활동',date:today(),order:1,workId:wid,createdAt:now()}];
+    S.works[wid]={id:wid,tabId:tid,revision:0,savedRevision:0,lastChangeAt:null,savedAt:null};
+    S.settings.activeTab=tid; S.settings.rosterKind='real'; S.studentCurrentTab=tid;
   }
 
   /* ---------- 부팅 ---------- */
@@ -1219,7 +1436,7 @@
     document.querySelectorAll('#saveBtn .tag5,#loadBtn .tag5').forEach(e=>e.remove());
     $('saveBtn').title='현재 탭의 학생별 완료 기록을 시트 [기록]에 확정 저장합니다';
     $('loadBtn').title='확정 저장된 기록을 조회해 새 탭 사본으로 불러옵니다';
-    ensureStatsUI();
+    ensureRecordsUI(); ensureResetUI();
     if(!GOOD){$('openStuBtn').disabled=true;return;}
     try{
       db=await openDB();
