@@ -1,19 +1,18 @@
 /* teacher.js — 교사용 창 (유일한 데이터 주인)
-   버전: 4.0.2 (2026-12-09)
-   IndexedDB 소유 · 명단/탭 관리 · postMessage 동기화 · Google 확정 저장 */
+   버전: 4.0.2
+   IndexedDB 소유 · 명단/탭 관리 · postMessage 동기화 · Google 확정 저장 · 학생별 누적 조회 */
 (function(){
   "use strict";
   if (IS_STUDENT) return;
 
   document.body.classList.add('teacher');
-  $('browserPill').textContent = (navigator.userAgent.includes('Edg/') ? 'Edge'
-    : navigator.userAgent.includes('Whale/') ? '웨일'
-    : navigator.userAgent.includes('Chrome/') ? 'Chrome' : '브라우저') + ' 사용 중';
+  $('browserPill').textContent = (navigator.userAgent.includes('Edg/')?'Edge'
+    : navigator.userAgent.includes('Whale/')?'웨일'
+    : navigator.userAgent.includes('Chrome/')?'Chrome':'브라우저') + ' 사용 중';
   $('verPill').textContent = 'v' + APP_VERSION;
 
   var HAS_GOOGLE = (typeof window.GoogleSync !== 'undefined') && !!window.GoogleSync;
 
-  /* ---------- 가상 이름 ---------- */
   const NAMES=['김하늘','이도윤','박서아','최시우','정하윤','강지호','조은서','윤도현','임채아','한주원','오시온','서유준','신아린','황건우','안소율','송민재','류다온','백이준','남지우','문가온','양서진','고은우','손태오','배나율','진해솔','엄도겸','채리안','표지안','탁서준','하은찬','노아람','도연우'];
   const SUR=['김','이','박','최','정','강','조','윤','임','한','오','서','신','황','안','송','류','백','남','문','양','고','손','배','진','엄','채','표','탁','하','노','도'];
   const GA=['하','도','서','시','지','은','채','주','유','아','건','소','민','다','이','가','태','나','해','리','연','준','예','슬','봄','별','솔','온','율','담','라','우'];
@@ -24,7 +23,6 @@
     return SUR[(k*7)%SUR.length]+GA[(k*11+3)%GA.length]+GB[(k*13+5)%GB.length];
   }
 
-  /* ---------- 상태 ---------- */
   const S={students:[],tabs:[],works:{},marks:{},
     settings:{pct:50,cooldown:400,palm:true,activeTab:null,rosterKind:'virtual'},
     storageOk:true,studentCurrentTab:null};
@@ -34,6 +32,7 @@
   function enqueue(fn){queue=queue.then(fn).catch(e=>console.error(e));return queue;}
 
   let gSave={status:'IDLE',workId:null,requestId:null,payloadHash:null,rev:0,payload:null};
+  let statsData=null, statsSort='number', statsOpen=null;
 
   /* ---------- IndexedDB ---------- */
   function openDB(){return new Promise((res,rej)=>{
@@ -224,11 +223,21 @@
     $('pvGrid').style.height=v.pct+'%';
     $('pvTop').style.fontSize=Math.max(8,$('pv').clientWidth*0.028)+'px';
     $('pvTop').textContent=v.title+'  ·  '+v.done+'/'+v.total+' 완료';
-    const g=renderGrid($('pvGrid'),v,false);
+    const g=renderGrid($('pvGrid'),v,true);
     $('pvNote').textContent=g
-      ? '미리보기 — '+g.cols+'열 × '+g.rows+'행 · 버튼 영역 '+v.pct+'% · 이름 글자 자동 맞춤'+(g.shrunk?' (축소 적용됨)':'')
+      ? '미리보기 — '+g.cols+'열 × '+g.rows+'행 · 버튼 영역 '+v.pct+'% · 버튼을 누르면 완료/취소됩니다'
       : '미리보기 — 활성 학생이 없어 표시할 버튼이 없습니다.';
   }
+
+  $('pvGrid').addEventListener('pointerdown',e=>{
+    const b=e.target.closest('.sBtn'); if(!b)return;
+    b.classList.add('press');
+    setTimeout(()=>b.classList.remove('press'),150);
+  });
+  $('pvGrid').addEventListener('click',e=>{
+    const b=e.target.closest('.sBtn'); if(!b)return;
+    const t=curTab(); if(t)requestToggle(b.dataset.id,t.id);
+  });
 
   function renderConn(){
     const c=$('connChip');
@@ -628,7 +637,10 @@
   /* ---------- 탭 추가 모달 ---------- */
   function openModal(){$('mTitle').value='';$('mDate').value=today();$('modal').classList.add('show');setTimeout(()=>$('mTitle').focus(),50);}
   $('mCancel').addEventListener('click',()=>$('modal').classList.remove('show'));
-  document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m){m.classList.remove('show');cFn=null;}}));
+  document.addEventListener('click',e=>{
+    const m=e.target.closest('.modal');
+    if(m&&e.target===m){m.classList.remove('show');cFn=null;}
+  });
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){document.querySelectorAll('.modal.show').forEach(m=>m.classList.remove('show'));cFn=null;}
     if(e.key==='Enter'&&$('modal').classList.contains('show'))$('mCreate').click();
@@ -690,7 +702,7 @@
   let raf2=0;
   window.addEventListener('resize',()=>{cancelAnimationFrame(raf2);raf2=requestAnimationFrame(renderPreview);});
 
-  /* ================= Google 확정 저장 (5단계) ================= */
+  /* ================= Google 연동 ================= */
 
   function gMsg(text,kind){
     const el=$('gMsg'); if(!el)return;
@@ -701,10 +713,34 @@
     el.textContent=text||''; el.className='qMsg'+(kind?' '+kind:'');
   }
 
+  async function gCall(action,data,timeoutMs){
+    const cfg=GoogleSync.getConfig();
+    if(!cfg.webAppUrl||!cfg.token) return {success:false,error:'GOOGLE_NOT_CONFIGURED',message:'Google 설정이 없습니다.'};
+    const ctl=new AbortController();
+    const tid=setTimeout(()=>ctl.abort(),timeoutMs||25000);
+    try{
+      const d=data||{};
+      const body=Object.assign({},d,{data:d,action:action,token:cfg.token,
+        client_version:APP_VERSION,timestamp:Date.now()});
+      const res=await fetch(cfg.webAppUrl,{method:'POST',
+        headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify(body),signal:ctl.signal,redirect:'follow'});
+      clearTimeout(tid);
+      const txt=await res.text();
+      if(!res.ok) return {success:false,error:'HTTP_'+res.status,message:'서버 HTTP 오류 '+res.status};
+      let j; try{ j=JSON.parse(txt); }catch(e){ return {success:false,error:'BAD_JSON',message:'서버가 JSON이 아닌 응답을 보냈습니다.'}; }
+      if(j && typeof j.success!=='boolean') j.success=(j.ok===true||j.status==='success');
+      return j;
+    }catch(err){
+      clearTimeout(tid);
+      return {success:false,error:err.name==='AbortError'?'TIMEOUT':'NETWORK_ERROR',
+        message:err.name==='AbortError'?'서버 응답이 지연됩니다.':'서버와 통신할 수 없습니다.'};
+    }
+  }
+
   function renderGoogle(){
     if(!$('googleCard'))return;
-    const sb=$('saveBtn'), lb=$('loadBtn');
-    const w=curWork();
+    const sb=$('saveBtn'), lb=$('loadBtn'), w=curWork();
 
     if(!HAS_GOOGLE){
       $('gConnPill').textContent='모듈 없음'; $('gConnPill').className='pill warn';
@@ -712,7 +748,7 @@
       sb.disabled=true; lb.disabled=true;
       $('gTestBtn').disabled=true; $('gSaveCfgBtn').disabled=true;
       $('gLastSaved').textContent='—';
-      gMsg('google.js를 불러오지 못했습니다. 저장소에 파일이 있는지 확인하세요. 명단·탭·터치 기본 기능은 그대로 사용할 수 있습니다.','warn');
+      gMsg('google.js를 불러오지 못했습니다. 기본 기능은 그대로 사용할 수 있습니다.','warn');
       return;
     }
 
@@ -732,16 +768,14 @@
     $('gSavePill').textContent=!valid?'Google 미설정':(gSave.status==='SAVING'?'저장 중…':(dirty?'확정 저장 필요':'확정 저장됨'));
     $('gSavePill').className='pill '+(!valid?'mute':(gSave.status==='SAVING'?'mute':(dirty?'warn':'ok')));
 
-    if(gSave.status==='SAVING'){
-      sb.disabled=true; lb.disabled=true; sb.textContent='저장 중…';
-    }else{
-      sb.disabled=!valid; lb.disabled=!valid; sb.textContent='저장';
-    }
+    if(gSave.status==='SAVING'){ sb.disabled=true; lb.disabled=true; sb.textContent='저장 중…'; }
+    else { sb.disabled=!valid; lb.disabled=!valid; sb.textContent='저장'; }
     $('gTestBtn').disabled=false; $('gSaveCfgBtn').disabled=false;
+    const st=$('gStatsBtn'); if(st)st.disabled=!valid;
 
     $('gLastSaved').innerHTML=w&&w.savedAt
-      ? '<b>'+esc(fmtT(w.savedAt))+'</b> · 확정 저장본 있음'+(dirty?' · 이후 변경 미저장':'')
-      : '저장 기록 없음';
+      ? '<b>'+esc(fmtT(w.savedAt))+'</b> · 학생 '+(w.savedCount||0)+'명 기록 저장'+(dirty?' · 이후 변경 미저장':'')
+      : '저장 기록 없음 — [저장]을 누르면 학생별 완료 기록이 시트에 쌓입니다';
   }
 
   $('gTestBtn').addEventListener('click',async()=>{
@@ -749,10 +783,9 @@
     const cfg={webAppUrl:$('gUrl').value.trim(),token:$('gToken').value.trim()};
     if(!cfg.webAppUrl||!cfg.token){gMsg('웹 앱 주소와 토큰을 모두 입력하세요.','warn');return;}
     if(!/^https:\/\/script\.google\.com\//i.test(cfg.webAppUrl)){
-      gMsg('웹 앱 주소는 https://script.google.com/ 으로 시작해야 합니다. 배포 주소(/exec)를 확인하세요.','warn');return;}
+      gMsg('웹 앱 주소는 https://script.google.com/ 으로 시작해야 합니다.','warn');return;}
     GoogleSync.saveConfig(cfg);
-    $('gTestBtn').disabled=true;
-    gMsg('서버에 연결 중입니다…');
+    $('gTestBtn').disabled=true; gMsg('서버에 연결 중입니다…');
     const r=await GoogleSync.testConnection();
     $('gTestBtn').disabled=false;
     gMsg((r.success?'✓ ':'✗ ')+r.message, r.success?'ok':'warn');
@@ -764,7 +797,7 @@
     const cfg={webAppUrl:$('gUrl').value.trim(),token:$('gToken').value.trim()};
     if(!cfg.webAppUrl||!cfg.token){gMsg('웹 앱 주소와 토큰을 모두 입력하세요.','warn');return;}
     const ok=GoogleSync.saveConfig(cfg);
-    gMsg(ok?'✓ 이 PC 브라우저에 저장했습니다. [연결 테스트]로 서버 응답을 확인하세요.':'✗ 브라우저 저장에 실패했습니다. 시크릿 창이면 일반 창으로 열어주세요.', ok?'ok':'warn');
+    gMsg(ok?'✓ 이 PC 브라우저에 저장했습니다. [연결 테스트]로 확인하세요.':'✗ 브라우저 저장에 실패했습니다.', ok?'ok':'warn');
     renderGoogle();
   });
 
@@ -773,6 +806,7 @@
     const m=S.marks[w.id]||{};
     return {
       work_id:w.id, date:t.date, activity_id:t.id, activity_title:t.title,
+      revision:w.revision, saved_revision:w.savedRevision,
       records:activeStudents().map(s=>{
         const r=m[s.id];
         return {student_id:s.id,student_number:s.number,
@@ -781,26 +815,23 @@
     };
   }
 
-  function markSaved(workId,rev,result){
+  function markSaved(workId,rev,result,count){
     const w=S.works[workId]; if(!w)return;
     w.savedRevision=Math.max(w.savedRevision||0,rev||0);
     w.savedAt=now();
+    if(count!=null)w.savedCount=count;
     if(result&&result.request_id)w.lastRequestId=result.request_id;
     if(result&&result.payload_hash)w.lastPayloadHash=result.payload_hash;
-    if(result&&result.server_work_id)w.serverWorkId=result.server_work_id;
   }
   function persistPending(){
     S.settings.pendingSave={workId:gSave.workId,requestId:gSave.requestId,
       payloadHash:gSave.payloadHash,rev:gSave.rev,payload:gSave.payload,at:now()};
     enqueue(saveSettings);
   }
-  function clearPending(){
-    if(S.settings.pendingSave){delete S.settings.pendingSave;enqueue(saveSettings);}
-  }
+  function clearPending(){ if(S.settings.pendingSave){delete S.settings.pendingSave;enqueue(saveSettings);} }
   function showUncertain(msg){
     const b=$('saveUncertainBanner'); if(!b)return;
-    b.style.display='block';
-    $('saveUncertainMsg').textContent=msg||'';
+    b.style.display='block'; $('saveUncertainMsg').textContent=msg||'';
   }
   function hideUncertain(){
     const b=$('saveUncertainBanner'); if(!b)return;
@@ -810,18 +841,18 @@
 
   async function doSave(force){
     if(!HAS_GOOGLE||!GoogleSync.isConfigValid()){toast('Google 설정을 먼저 완료하세요.');return;}
-    if(gSave.status==='SAVING'){toast('이미 저장 중입니다. 잠시 기다려 주세요.');return;}
+    if(gSave.status==='SAVING'){toast('이미 저장 중입니다.');return;}
     const t=curTab(), w=curWork();
     if(!t||!w){toast('현재 작업이 없습니다.');return;}
-    if(!activeStudents().length){toast('활성 학생이 없어 저장할 기록이 없습니다.');return;}
+    const act=activeStudents();
+    if(!act.length){toast('활성 학생이 없어 저장할 기록이 없습니다.');return;}
 
     const already=!!(w.savedAt||w.savedRevision>0);
     if(already&&!force){
       if(w.revision<=w.savedRevision){toast('이미 저장된 최신 내용입니다. 변경 후 다시 저장하세요.');return;}
       askConfirm('다시 저장',
-        '이미 Google 스프레드시트에 저장된 기록이 있습니다.<br>'+
-        '새 내용으로 <b>교체</b>하고, 이전 내용은 <b>이력에 보관</b>합니다.<br><br>'+
-        '대상: <b>'+esc(t.title)+'</b> · '+esc(t.date)+' · 완료 '+buildView(false).done+'/'+activeStudents().length+'명',
+        '이미 저장된 기록이 있습니다.<br>학생별 기록을 <b>새 내용으로 교체</b>하고, 이전 내용은 <b>[이력] 시트에 보관</b>합니다.<br><br>'+
+        '대상: <b>'+esc(t.title)+'</b> · '+esc(t.date)+' · 완료 '+buildView(false).done+'/'+act.length+'명',
         '교체 저장',()=>doSave(true),false);
       return;
     }
@@ -833,13 +864,16 @@
     const r=await GoogleSync.sendSaveRequest(payload);
 
     if(r.success){
-      markSaved(wid,rev0,r);
+      const cnt=payload.records.length;
+      markSaved(wid,rev0,r,cnt);
       resetSave(); clearPending(); hideUncertain();
       saveAll(); renderTeacher();
+      const done=payload.records.filter(x=>x.completed).length;
       const extra=(S.works[wid]&&S.works[wid].revision>rev0)?' 저장 중 생긴 변경은 미저장으로 남습니다.':'';
       toast(r.status==='ALREADY_WRITTEN'
-        ? '✓ 동일한 요청이 이미 저장되어 있습니다 — 중복 기록이 생기지 않았습니다.'
-        : '✓ Google 스프레드시트에 확정 저장했습니다.'+extra);
+        ? '✓ 이미 저장된 요청입니다 — 중복 기록 없음'
+        : '✓ 확정 저장 — [기록] 시트에 학생 '+cnt+'명 (완료 '+done+'명)'+extra,
+        '누적 보기', ()=>openStats(), 9000);
     }else if(r.status==='UNCERTAIN'||r.status==='SERVER_ERROR'){
       gSave={status:'UNCERTAIN',workId:wid,requestId:r.request_id,payloadHash:r.payload_hash,rev:rev0,payload:payload};
       persistPending();
@@ -848,7 +882,7 @@
       toast('저장 결과를 확정하지 못했습니다. 위 배너에서 [저장 확인]을 눌러 주세요.',null,null,7000);
     }else{
       resetSave(); renderTeacher();
-      toast('✗ 저장 실패: '+(r.message||'알 수 없는 오류'));
+      toast('✗ 저장 실패: '+(r.message||'알 수 없는 오류'),null,null,7000);
     }
   }
   $('saveBtn').addEventListener('click',()=>doSave(false));
@@ -859,13 +893,13 @@
     const r=await GoogleSync.verifySave(gSave.requestId,gSave.payloadHash);
     b.disabled=false; b.textContent='저장 확인';
     if(r.success&&r.matched){
-      markSaved(gSave.workId,gSave.rev,r.details);
+      markSaved(gSave.workId,gSave.rev,r.details,gSave.payload?gSave.payload.records.length:0);
       resetSave(); clearPending(); hideUncertain(); saveAll(); renderTeacher();
       toast('✓ 서버 기록을 확인했습니다 — 정상 저장되었습니다.');
     }else if(r.success){
-      $('saveUncertainMsg').textContent='서버에 이 요청의 기록이 없습니다. [같은 요청 재시도]로 다시 보내세요. 임시 데이터는 유지됩니다.';
+      $('saveUncertainMsg').textContent='서버에 이 요청의 기록이 없습니다. [같은 요청 재시도]로 다시 보내세요.';
     }else{
-      $('saveUncertainMsg').textContent='확인 요청도 실패했습니다('+(r.details&&r.details.error||'오류')+'). 인터넷 연결을 확인한 뒤 다시 시도하세요.';
+      $('saveUncertainMsg').textContent='확인 요청도 실패했습니다. 인터넷 연결을 확인한 뒤 다시 시도하세요.';
     }
   });
 
@@ -875,28 +909,26 @@
     const r=await GoogleSync.retrySave(gSave.payload,gSave.requestId,gSave.payloadHash);
     b.disabled=false; b.textContent='같은 요청 재시도';
     if(r.success){
-      const wid=gSave.workId, rev=gSave.rev;
-      markSaved(wid,rev,r);
+      const wid=gSave.workId, rev=gSave.rev, cnt=gSave.payload.records.length;
+      markSaved(wid,rev,r,cnt);
       resetSave(); clearPending(); hideUncertain(); saveAll(); renderTeacher();
-      const extra=(S.works[wid]&&S.works[wid].revision>rev)?' 재시도 중 생긴 변경은 미저장으로 남습니다.':'';
-      toast('✓ 같은 요청으로 재시도해 저장했습니다.'+extra);
+      toast('✓ 재시도 성공 — 학생 '+cnt+'명 기록이 저장되었습니다.');
     }else{
-      $('saveUncertainMsg').textContent='재시도 실패: '+(r.message||'오류')+' — 임시 데이터는 유지됩니다. 잠시 후 다시 시도하세요.';
+      $('saveUncertainMsg').textContent='재시도 실패: '+(r.message||'오류')+' — 임시 데이터는 유지됩니다.';
     }
   });
 
   $('saveUncertainClose').addEventListener('click',()=>{
     hideUncertain();
-    toast('배너만 숨겼습니다. 저장 요청은 아직 확정되지 않았으며, 새로고침 후에도 다시 표시됩니다.',null,null,6000);
+    toast('배너만 숨겼습니다. 저장 요청은 아직 확정되지 않았으며 새로고침 후 다시 표시됩니다.',null,null,6000);
   });
 
   /* ---------- 불러오기 ---------- */
   function fillActivityFilter(){
     const sel=$('gLoadAct'); if(!sel)return;
     const keep=sel.value;
-    const opts=['<option value="">전체</option>'].concat(
-      sortedTabs().map(t=>'<option value="'+esc(t.id)+'">'+esc(t.title)+'</option>'));
-    sel.innerHTML=opts.join('');
+    sel.innerHTML=['<option value="">전체</option>'].concat(
+      sortedTabs().map(t=>'<option value="'+esc(t.id)+'">'+esc(t.title)+'</option>')).join('');
     sel.value=keep&&Array.from(sel.options).some(o=>o.value===keep)?keep:'';
   }
 
@@ -915,46 +947,38 @@
     const b=$('gLoadSearch'); b.disabled=true; b.textContent='조회 중…';
     $('gLoadState').textContent='조회 중'; $('gLoadState').className='pill mute';
     const r=await GoogleSync.loadPastRecords({
-      date:$('gLoadDate').value||null,
-      activity_id:$('gLoadAct').value||null,
-      limit:100
-    });
+      date:$('gLoadDate').value||null, activity_id:$('gLoadAct').value||null, limit:200});
     b.disabled=false; b.textContent='조회';
     if(!r.success){
       $('gLoadState').textContent='조회 실패'; $('gLoadState').className='pill warn';
       $('gLoadBody').innerHTML='<tr><td colspan="5" class="rEmpty">기록을 가져오지 못했습니다.</td></tr>';
-      gLoadMsg('✗ '+(r.message||r.error||'알 수 없는 오류'),'warn');
-      return;
+      gLoadMsg('✗ '+(r.message||r.error||'오류'),'warn'); return;
     }
     const rows=r.records||[];
-    $('gLoadState').textContent=rows.length+'개 기록';
+    $('gLoadState').textContent=rows.length+'개 저장 단위';
     $('gLoadState').className='pill '+(rows.length?'ok':'mute');
     if(!rows.length){
-      $('gLoadBody').innerHTML='<tr><td colspan="5" class="rEmpty">조건에 맞는 확정 기록이 없습니다.<br>날짜·활동 필터를 비우고 다시 조회해 보세요.</td></tr>';
-      gLoadMsg('');
-      return;
+      $('gLoadBody').innerHTML='<tr><td colspan="5" class="rEmpty">조건에 맞는 확정 기록이 없습니다.</td></tr>';
+      gLoadMsg(''); return;
     }
     $('gLoadBody').innerHTML=rows.map(function(x){
-      const dc=(x.done_count==null?'—':x.done_count), tc=(x.total_count==null?'—':x.total_count);
       return '<tr data-workid="'+esc(x.work_id)+'">'+
         '<td>'+esc(x.date||'—')+'</td>'+
         '<td>'+esc(x.activity_title||'(제목 없음)')+'</td>'+
-        '<td><span class="tCnt">'+esc(dc)+'/'+esc(tc)+'</span></td>'+
+        '<td><span class="tCnt">'+(x.done_count==null?'—':x.done_count)+'/'+(x.total_count==null?'—':x.total_count)+'</span></td>'+
         '<td>'+esc(x.saved_at?fmtT(x.saved_at):'—')+'</td>'+
         '<td><button type="button" class="btn ghost small gLoadOpen">사본으로 불러오기</button></td></tr>';
     }).join('');
-    gLoadMsg('✓ '+rows.length+'개 기록을 조회했습니다. 불러오면 새 탭 사본이 만들어지고 현재 작업은 그대로 남습니다.','ok');
+    gLoadMsg('✓ '+rows.length+'개 저장 단위입니다. 각 행은 학생 여러 명의 기록 묶음이며, 불러오면 새 탭 사본이 만들어집니다.','ok');
   });
 
   $('gLoadBody').addEventListener('click',e=>{
     const btn=e.target.closest('.gLoadOpen'); if(!btn)return;
     const tr=btn.closest('tr[data-workid]'); if(!tr)return;
-    const id=tr.dataset.workid;
-    const d=dirtyCount();
+    const id=tr.dataset.workid, d=dirtyCount();
     if(d>0){
       askConfirm('사본으로 불러오기',
-        '현재 <b>미저장 변경이 '+d+'개 탭</b>에 있습니다.<br>'+
-        '불러온 기록은 <b>새 탭 사본</b>으로 추가되므로 현재 작업과 확정 기록을 덮어쓰지 않습니다.<br><br>계속할까요?',
+        '현재 <b>미저장 변경이 '+d+'개 탭</b>에 있습니다.<br>불러온 기록은 <b>새 탭 사본</b>으로 추가되어 현재 작업을 덮어쓰지 않습니다.<br><br>계속할까요?',
         '사본 만들기',()=>loadCopy(id),false);
     }else loadCopy(id);
   });
@@ -962,10 +986,7 @@
   async function loadCopy(workId){
     gLoadMsg('기록을 가져오는 중…');
     const r=await GoogleSync.loadWorkDetail(workId);
-    if(!r.success||!r.work){
-      gLoadMsg('✗ 기록을 불러올 수 없습니다: '+(r.message||r.error||'오류'),'warn');
-      return;
-    }
+    if(!r.success||!r.work){ gLoadMsg('✗ '+(r.message||r.error||'오류'),'warn'); return; }
     const work=r.work, snap=snapshotAll();
     const tid='a'+rid(), wid='w'+rid();
     const base=String(work.activity_title||'불러온 활동').slice(0,22);
@@ -978,11 +999,11 @@
     const m=S.marks[wid]={};
     const byId={}, byNum={};
     S.students.forEach(s=>{byId[s.id]=s;byNum[s.number]=s;});
-    let linkedByNum=0; const missing=[];
+    let byNumber=0; const missing=[];
     (work.records||[]).forEach(rec=>{
       if(!rec)return;
       let s=byId[rec.student_id];
-      if(!s){s=byNum[Number(rec.student_number)];if(s)linkedByNum++;}
+      if(!s){s=byNum[Number(rec.student_number)];if(s)byNumber++;}
       if(!s){missing.push(Number(rec.student_number)||'?');return;}
       m[s.id]={workId:wid,studentId:s.id,completed:!!rec.completed,changedAt:rec.completed_at||now()};
     });
@@ -992,20 +1013,213 @@
     if(missing.length){
       missing.sort((a,b)=>a-b);
       toast('명단에 없는 번호 '+missing.slice(0,12).join(', ')+(missing.length>12?' 외 '+(missing.length-12)+'명':'')+
-        ' — [학생 명단]에서 같은 번호로 이름을 추가하면 기록이 연결됩니다.',null,null,12000);
-    }else if(linkedByNum>0){
-      toast(linkedByNum+'명은 학생 번호로 연결했습니다. 이름·번호가 맞는지 확인하세요.',null,null,7000);
+        ' — [학생 명단]에서 같은 번호로 이름을 추가하면 연결됩니다.',null,null,12000);
+    }else if(byNumber>0){
+      toast(byNumber+'명은 학생 번호로 연결했습니다.',null,null,7000);
     }
   }
-
   $('gLoadClose').addEventListener('click',()=>$('gLoadModal').classList.remove('show'));
+
+  /* ================= 학생별 누적 기록 ================= */
+
+  function ensureStatsUI(){
+    if($('gStatsModal'))return;
+
+    const card=$('googleCard');
+    if(card && !$('gStatsBtn')){
+      const row=Array.from(card.querySelectorAll('.setRow')).find(r=>r.querySelector('#gTestBtn'));
+      const b=document.createElement('button');
+      b.type='button'; b.className='btn green small'; b.id='gStatsBtn';
+      b.textContent='학생별 누적 기록';
+      if(row)row.appendChild(b); else card.appendChild(b);
+      b.addEventListener('click',openStats);
+
+      const note=document.createElement('div');
+      note.className='hint';
+      note.innerHTML='<b>[저장]이 하는 일</b> — 현재 탭의 학생별 완료/미완료 결과를 시트 <b>[기록]</b>에 학생 1명당 1행으로 남깁니다. '+
+        '같은 탭을 다시 저장하면 이전 행은 <b>[이력]</b>으로 옮겨 보관합니다. '+
+        '<b>[요약]</b>은 저장 단위 한 줄, <b>[저장로그]</b>는 중복 전송 방지용입니다.<br>'+
+        '쌓인 결과는 <b>[학생별 누적 기록]</b>에서 번호·이름별로 모아 봅니다.';
+      card.appendChild(note);
+    }
+
+    const m=document.createElement('div');
+    m.className='modal'; m.id='gStatsModal';
+    m.innerHTML=
+      '<div class="mCard wide">'+
+      '<h3>학생별 누적 기록</h3>'+
+      '<div class="mSub">시트 <b>[기록]</b>에 쌓인 확정 저장 결과를 학생별로 합산합니다. 행을 누르면 활동별 내역이 펼쳐집니다. 이름은 이 PC 명단에서 가져오며 시트에는 이름이 없습니다.</div>'+
+      '<div class="setRow" style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center">'+
+        '<label style="margin:0;gap:6px">활동 <select id="gStatsAct" style="width:auto;min-width:130px"><option value="">전체</option></select></label>'+
+        '<label style="margin:0;gap:6px">시작 <input id="gStatsFrom" type="date" style="width:auto;padding:6px 9px;border:2px solid var(--line);border-radius:9px;font:inherit"></label>'+
+        '<label style="margin:0;gap:6px">끝 <input id="gStatsTo" type="date" style="width:auto;padding:6px 9px;border:2px solid var(--line);border-radius:9px;font:inherit"></label>'+
+        '<label style="margin:0;gap:6px">정렬 <select id="gStatsSort" style="width:auto;min-width:120px">'+
+          '<option value="number">번호순</option><option value="rate">완료율 낮은순</option>'+
+          '<option value="rateDesc">완료율 높은순</option><option value="name">이름순</option></select></label>'+
+        '<button class="btn ghost small" id="gStatsReload" type="button">새로고침</button>'+
+        '<button class="btn ghost small" id="gStatsCsv" type="button">CSV 내려받기</button>'+
+      '</div>'+
+      '<div class="chips" id="gStatsSummary" style="margin-bottom:10px"></div>'+
+      '<div class="tListWrap" style="max-height:min(50vh,430px)">'+
+        '<table class="tTable"><thead><tr>'+
+        '<th class="cNum">번호</th><th>이름</th><th style="width:170px">누적 완료</th>'+
+        '<th class="cCnt">완료율</th><th class="cCnt">참여</th><th class="cDate">최근 날짜</th>'+
+        '</tr></thead><tbody id="gStatsBody"></tbody></table>'+
+      '</div>'+
+      '<div class="qMsg" id="gStatsMsg" aria-live="polite"></div>'+
+      '<div class="mRow"><span class="pill mute" id="gStatsState">조회 전</span><span class="sp"></span>'+
+      '<button class="btn green" id="gStatsClose" type="button">닫기</button></div>'+
+      '</div>';
+    document.body.appendChild(m);
+
+    $('gStatsClose').addEventListener('click',()=>m.classList.remove('show'));
+    $('gStatsReload').addEventListener('click',loadStats);
+    $('gStatsCsv').addEventListener('click',statsCsv);
+    $('gStatsAct').addEventListener('change',loadStats);
+    $('gStatsFrom').addEventListener('change',loadStats);
+    $('gStatsTo').addEventListener('change',loadStats);
+    $('gStatsSort').addEventListener('change',()=>{statsSort=$('gStatsSort').value;renderStats();});
+    $('gStatsBody').addEventListener('click',e=>{
+      const tr=e.target.closest('tr[data-key]'); if(!tr)return;
+      statsOpen = statsOpen===tr.dataset.key ? null : tr.dataset.key;
+      renderStats();
+    });
+  }
+
+  function openStats(){
+    if(!HAS_GOOGLE||!GoogleSync.isConfigValid()){toast('Google 설정을 먼저 완료하세요.');return;}
+    ensureStatsUI();
+    const sel=$('gStatsAct'), keep=sel.value;
+    const seen={}, opts=['<option value="">전체</option>'];
+    sortedTabs().forEach(t=>{ seen[t.id]=1; opts.push('<option value="'+esc(t.id)+'">'+esc(t.title)+'</option>'); });
+    if(statsData&&statsData.activities) statsData.activities.forEach(a=>{
+      if(a.activity_id&&!seen[a.activity_id]) opts.push('<option value="'+esc(a.activity_id)+'">'+esc(a.activity_title)+'</option>');
+    });
+    sel.innerHTML=opts.join('');
+    sel.value=keep&&Array.from(sel.options).some(o=>o.value===keep)?keep:'';
+    $('gStatsSort').value=statsSort;
+    $('gStatsModal').classList.add('show');
+    if(!statsData)loadStats(); else renderStats();
+  }
+
+  async function loadStats(){
+    ensureStatsUI();
+    const b=$('gStatsReload'); b.disabled=true; b.textContent='조회 중…';
+    $('gStatsState').textContent='조회 중'; $('gStatsState').className='pill mute';
+    const r=await gCall('stats',{
+      activity_id:$('gStatsAct').value||null,
+      from:$('gStatsFrom').value||null,
+      to:$('gStatsTo').value||null
+    },30000);
+    b.disabled=false; b.textContent='새로고침';
+    if(!r.success){
+      $('gStatsState').textContent='조회 실패'; $('gStatsState').className='pill warn';
+      $('gStatsBody').innerHTML='<tr><td colspan="6" class="rEmpty">누적 기록을 가져오지 못했습니다.</td></tr>';
+      $('gStatsSummary').innerHTML='';
+      $('gStatsMsg').textContent='✗ '+(r.message||r.error||'오류')+' — 서버가 stats 기능을 지원하지 않으면 Code.gs를 최신본으로 배포하세요.';
+      $('gStatsMsg').className='qMsg warn';
+      return;
+    }
+    statsData=r;
+    $('gStatsState').textContent='학생 '+(r.students||[]).length+'명';
+    $('gStatsState').className='pill ok';
+    $('gStatsMsg').textContent='✓ 저장 단위 '+(r.work_count||0)+'개 · 학생 기록 '+(r.record_count||0)+'행을 합산했습니다.';
+    $('gStatsMsg').className='qMsg ok';
+    renderStats();
+  }
+
+  function statsRows(){
+    if(!statsData||!statsData.students)return [];
+    const byId={}, byNum={};
+    S.students.forEach(s=>{byId[s.id]=s;byNum[s.number]=s;});
+    let rows=statsData.students.map(s=>{
+      const local=byId[s.student_id]||byNum[Number(s.student_number)]||null;
+      const total=Number(s.total)||0, done=Number(s.done)||0;
+      return {
+        key:s.student_id||('num:'+s.student_number),
+        number:Number(s.student_number)|| (local?local.number:0),
+        name:local?local.name:'(명단 없음)',
+        matched:!!local, total:total, done:done,
+        rate:total?done/total:0,
+        works:Number(s.work_count)||0,
+        last:s.last_date||'', acts:s.activities||[]
+      };
+    });
+    const cmp={
+      number:(a,b)=>a.number-b.number,
+      rate:(a,b)=>a.rate-b.rate||a.number-b.number,
+      rateDesc:(a,b)=>b.rate-a.rate||a.number-b.number,
+      name:(a,b)=>a.name.localeCompare(b.name,'ko')||a.number-b.number
+    };
+    return rows.sort(cmp[statsSort]||cmp.number);
+  }
+
+  function renderStats(){
+    const rows=statsRows(), body=$('gStatsBody');
+    const sum=$('gStatsSummary');
+    if(!rows.length){
+      body.innerHTML='<tr><td colspan="6" class="rEmpty">아직 쌓인 기록이 없습니다.<br>학생이 버튼을 누른 뒤 상단 <b>[저장]</b>을 누르면 여기에 누적됩니다.</td></tr>';
+      sum.innerHTML=''; return;
+    }
+    const totDone=rows.reduce((a,r)=>a+r.done,0), totAll=rows.reduce((a,r)=>a+r.total,0);
+    const full=rows.filter(r=>r.total>0&&r.done===r.total).length;
+    const zero=rows.filter(r=>r.done===0).length;
+    const pct=totAll?Math.round(totDone/totAll*100):0;
+    sum.innerHTML=
+      '<span class="pill ok">전체 완료율 '+pct+'%</span>'+
+      '<span class="pill mute">누적 완료 '+totDone+' / '+totAll+'건</span>'+
+      '<span class="pill ok">모두 완료한 학생 '+full+'명</span>'+
+      '<span class="pill warn">한 번도 완료 안 한 학생 '+zero+'명</span>'+
+      ((statsData.activities||[]).slice(0,6).map(a=>
+        '<span class="pill mute">'+esc(a.activity_title)+' '+a.done+'/'+a.total+'</span>').join(''));
+
+    body.innerHTML=rows.map(r=>{
+      const p=Math.round(r.rate*100);
+      const col=r.rate>=1?'var(--bright)':r.rate>=0.5?'var(--amber)':'var(--bad)';
+      const open=statsOpen===r.key;
+      let html='<tr data-key="'+esc(r.key)+'" class="'+(open?'on':'')+'" style="cursor:pointer">'+
+        '<td><b>'+r.number+'</b></td>'+
+        '<td>'+(r.matched?'':'<span class="pill warn" style="margin-right:6px">번호만</span>')+esc(r.name)+'</td>'+
+        '<td><div style="height:9px;background:#eee7d6;border-radius:999px;overflow:hidden">'+
+          '<i style="display:block;height:100%;width:'+p+'%;background:'+col+'"></i></div>'+
+          '<span style="font-size:11.5px;color:var(--muted);font-weight:700">'+r.done+' / '+r.total+'건</span></td>'+
+        '<td><span class="tCnt" style="color:'+col+'">'+p+'%</span></td>'+
+        '<td><span class="tCnt">'+r.works+'회</span></td>'+
+        '<td class="tDate">'+esc(r.last||'—')+'</td></tr>';
+      if(open){
+        html+='<tr><td colspan="6" style="background:#f7f2e4;padding:10px 12px">'+
+          '<div class="chips">'+(r.acts.length?r.acts.map(a=>{
+            const ap=a.total?Math.round(a.done/a.total*100):0;
+            return '<span class="sChip'+(a.done===a.total&&a.total>0?' done':'')+'">'+
+              (a.done===a.total&&a.total>0?'✓ ':'')+esc(a.activity_title)+' <b>'+a.done+'/'+a.total+'</b> ('+ap+'%)</span>';
+          }).join(''):'<span style="font-size:12.5px;color:var(--muted)">활동 내역이 없습니다.</span>')+'</div></td></tr>';
+      }
+      return html;
+    }).join('');
+  }
+
+  function statsCsv(){
+    const rows=statsRows();
+    if(!rows.length){toast('내려받을 누적 기록이 없습니다.');return;}
+    const head=['번호','이름','누적완료','전체건수','완료율(%)','참여횟수','최근날짜'];
+    const lines=[head.join(',')].concat(rows.map(r=>
+      [r.number,'"'+r.name.replace(/"/g,'""')+'"',r.done,r.total,Math.round(r.rate*100),r.works,r.last].join(',')));
+    const blob=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='누적기록_'+today()+'.csv';
+    document.body.appendChild(a); a.click();
+    setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
+    toast('누적 기록 CSV를 내려받았습니다.');
+  }
 
   /* ---------- 부팅 ---------- */
   (async()=>{
     renderConn();
     document.querySelectorAll('#saveBtn .tag5,#loadBtn .tag5').forEach(e=>e.remove());
-    $('saveBtn').title='현재 탭의 완료 현황을 Google 스프레드시트에 확정 저장합니다';
-    $('loadBtn').title='확정 저장된 과거 기록을 조회해 새 탭 사본으로 불러옵니다';
+    $('saveBtn').title='현재 탭의 학생별 완료 기록을 시트 [기록]에 확정 저장합니다';
+    $('loadBtn').title='확정 저장된 기록을 조회해 새 탭 사본으로 불러옵니다';
+    ensureStatsUI();
     if(!GOOD){$('openStuBtn').disabled=true;return;}
     try{
       db=await openDB();
@@ -1046,7 +1260,7 @@
       if(p&&p.requestId&&S.works[p.workId]){
         gSave={status:'UNCERTAIN',workId:p.workId,requestId:p.requestId,
                payloadHash:p.payloadHash,rev:p.rev||0,payload:p.payload||null};
-        showUncertain('이전 저장 요청의 결과를 확인하지 못했습니다. [저장 확인]으로 서버 기록을 확인하거나 [같은 요청 재시도]를 누르세요.');
+        showUncertain('이전 저장 요청의 결과를 확인하지 못했습니다. [저장 확인] 또는 [같은 요청 재시도]를 누르세요.');
       }else if(p){ clearPending(); }
 
       renderSettings();renderTeacher();qIdle();
