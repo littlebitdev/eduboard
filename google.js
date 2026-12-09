@@ -1,16 +1,16 @@
 // google.js - Google 스프레드시트 연동 모듈
 // 버전: 4.0.2 (2026-12-09)
-// 역할: Apps Script 서버와의 통신 담당
 // 의존성: common.js (APP_VERSION, generateUUID, simpleHash)
 //
-// 요청 본문은 "평탄화 + data 보존" 이중 구조로 전송합니다.
-//   { action, token, ...모든 필드..., data:{...모든 필드...} }
-// 서버가 최상위에서 읽든 data 아래에서 읽든 동일하게 동작합니다.
+// 요청 본문: 평탄화 + data 보존 이중 구조 (서버가 어느 쪽에서 읽어도 동작)
+// 리비전: work_id별 저장 원장을 유지하고, 서버가 버전 충돌을 알리면
+//         알려준 rev보다 큰 값으로 같은 request_id를 즉시 재전송합니다.
 
 const GoogleSync = (function() {
   'use strict';
 
   const CONFIG_KEY = 'eduboard_google_config';
+  const REV_KEY = 'eduboard_rev_map';
 
   /* ---------- 설정 ---------- */
   function getConfig() {
@@ -46,14 +46,44 @@ const GoogleSync = (function() {
     return !!(c.webAppUrl && c.token);
   }
 
-  /* ---------- 식별자 (common.js 우선, 없으면 자체 대체) ---------- */
+  /* ---------- 리비전 원장 ---------- */
+  function revMap() {
+    try {
+      const m = JSON.parse(localStorage.getItem(REV_KEY) || '{}');
+      return (m && typeof m === 'object' && !Array.isArray(m)) ? m : {};
+    } catch (e) { return {}; }
+  }
+
+  function getRev(workId) {
+    const v = Number(revMap()[String(workId)]);
+    return isFinite(v) && v > 0 ? v : 0;
+  }
+
+  function setRev(workId, rev) {
+    try {
+      const m = revMap(), k = String(workId);
+      const cur = Number(m[k]) || 0;
+      if (rev > cur) {
+        m[k] = rev;
+        localStorage.setItem(REV_KEY, JSON.stringify(m));
+      }
+    } catch (e) {}
+  }
+
+  function nextRevision(payload, hint) {
+    const local = Number(payload && payload.revision) || 0;
+    const saved = Number(payload && payload.saved_revision) || 0;
+    const stored = getRev(payload && payload.work_id);
+    const known = Number(hint) || 0;
+    return Math.max(local, saved, stored, known) + 1;
+  }
+
+  /* ---------- 식별자 ---------- */
   function makeRequestId() {
     if (typeof generateUUID === 'function') {
       try { return generateUUID(); } catch (e) {}
     }
-    try {
-      if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
-    } catch (e) {}
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
       const r = Math.random() * 16 | 0;
       return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
@@ -94,6 +124,7 @@ const GoogleSync = (function() {
   }
 
   function pick(obj, keys) {
+    if (!obj) return null;
     for (let i = 0; i < keys.length; i++) {
       const k = keys[i];
       if (obj[k] != null && obj[k] !== '') return obj[k];
@@ -110,9 +141,7 @@ const GoogleSync = (function() {
     const alt = out.ok === true || out.status === 'success' ||
                 out.status === 'ok' || out.result === 'success';
     out.success = explicit !== null ? explicit : alt;
-
-    const statusError = (out.status && out.status !== 'success' && out.status !== 'ok')
-      ? out.status : '';
+    const statusError = (out.status && out.status !== 'success' && out.status !== 'ok') ? out.status : '';
     out.error = out.error || out.err || out.code || statusError || '';
     out.message = out.message || out.msg || out.error || '';
     return out;
@@ -137,12 +166,15 @@ const GoogleSync = (function() {
       : Array.isArray(raw.rows) ? raw.rows
       : Array.isArray(raw.items) ? raw.items : [];
     const list = recs.map(normalizeRecord).filter(Boolean);
+    const rev = Number(pick(raw, ['revision', 'rev', 'version'])) || 0;
+    if (rev > 0) setRev(pick(raw, ['work_id', 'workId', 'id']) || '', rev);
     return {
       work_id: String(pick(raw, ['work_id', 'workId', 'id']) || ''),
       date: pick(raw, ['date', 'work_date', 'workDate']) || '',
       activity_id: String(pick(raw, ['activity_id', 'activityId', 'tab_id']) || ''),
       activity_title: pick(raw, ['activity_title', 'activityTitle', 'title']) || '',
       saved_at: toTime(pick(raw, ['saved_at', 'savedAt', 'updated_at'])),
+      revision: rev,
       records: list
     };
   }
@@ -155,9 +187,11 @@ const GoogleSync = (function() {
     let total = pick(r, ['total_count', 'totalCount', 'total', 'student_count']);
     const recs = Array.isArray(r.records) ? r.records.map(normalizeRecord).filter(Boolean) : null;
     if (recs && recs.length) {
-      if (done == null) done = recs.filter(x => x.completed).length;
+      if (done == null) done = recs.filter(function(x) { return x.completed; }).length;
       if (total == null) total = recs.length;
     }
+    const rev = Number(pick(r, ['revision', 'rev', 'version'])) || 0;
+    if (rev > 0) setRev(wid, rev);
     return {
       work_id: String(wid),
       date: pick(r, ['date', 'work_date', 'workDate']) || '',
@@ -166,11 +200,34 @@ const GoogleSync = (function() {
       done_count: done == null ? null : Number(done),
       total_count: total == null ? null : Number(total),
       saved_at: toTime(pick(r, ['saved_at', 'savedAt', 'updated_at'])),
+      revision: rev,
       records: recs
     };
   }
 
-  /* ---------- 요청 본문 (평탄화 + data 보존) ---------- */
+  /* ---------- 버전 충돌 판별 ---------- */
+  function parseConflict(result) {
+    if (!result) return null;
+    const msg = String(result.message || '') + ' ' + String(result.error || '');
+    const code = String(result.error || '').toUpperCase();
+    const codeHit = /CONFLICT|REVISION|VERSION|STALE|OUTDATED/.test(code);
+    const msgHit = /최신\s*버전|더\s*최신|버전\s*충돌|revision|rev\s*[:=(]?\s*\d|충돌/i.test(msg);
+    if (!codeHit && !msgHit) return null;
+
+    let m = msg.match(/\(\s*rev\s*[:=]?\s*(\d+)\s*\)/i);
+    if (!m) m = msg.match(/rev\s*[:=]?\s*(\d+)/i);
+    if (!m) m = msg.match(/revision\s*[:=]?\s*(\d+)/i);
+    if (!m) m = msg.match(/버전\s*[:=]?\s*(\d+)/);
+    if (!m) m = msg.match(/(\d+)/);
+    const n = m ? Number(m[1]) : NaN;
+    return { serverRev: isFinite(n) ? n : null };
+  }
+
+  function isUncertainCode(code) {
+    return /LOCK|BUSY|SERVER_ERROR|TIMEOUT|UNAVAILABLE/i.test(String(code || ''));
+  }
+
+  /* ---------- 요청 본문 ---------- */
   function buildBody(action, data) {
     const d = (data && typeof data === 'object') ? data : {};
     const body = {};
@@ -183,7 +240,6 @@ const GoogleSync = (function() {
     return JSON.stringify(body);
   }
 
-  /* ---------- 공통 전송 ---------- */
   async function sendAction(action, data, timeoutMs) {
     const config = getConfig();
     if (!config.webAppUrl || !config.token) throw new Error('GOOGLE_NOT_CONFIGURED');
@@ -199,21 +255,16 @@ const GoogleSync = (function() {
         signal: controller.signal,
         redirect: 'follow'
       });
-
       clearTimeout(timeoutId);
       const text = await response.text();
-
       if (!response.ok) throw new Error('HTTP_' + response.status);
-
       let json;
-      try {
-        json = JSON.parse(text);
-      } catch (e) {
+      try { json = JSON.parse(text); }
+      catch (e) {
         console.error('[GoogleSync] JSON이 아닌 응답:', text.slice(0, 200));
         throw new Error('BAD_JSON');
       }
       return normalizeResult(json);
-
     } catch (err) {
       clearTimeout(timeoutId);
       if (err.name === 'AbortError') throw new Error('TIMEOUT');
@@ -229,10 +280,6 @@ const GoogleSync = (function() {
     if (result.error) parts.push(String(result.error));
     if (result.message && result.message !== result.error) parts.push(String(result.message));
     return parts.join(' · ');
-  }
-
-  function isUncertainCode(code) {
-    return /LOCK|BUSY|SERVER_ERROR|TIMEOUT|UNAVAILABLE|CONFLICT/i.test(String(code || ''));
   }
 
   /* ---------- 연결 테스트 ---------- */
@@ -266,31 +313,7 @@ const GoogleSync = (function() {
     }
   }
 
-  /* ---------- 저장 데이터 구성 ---------- */
-  function buildSaveData(payload, requestId, payloadHash, isRetry) {
-    const records = (payload.records || []).map(function(r) {
-      return {
-        student_id: String(r.student_id),
-        student_number: Number(r.student_number) || 0,
-        completed: !!r.completed,
-        completed_at: r.completed_at || null
-      };
-    });
-    const data = {
-      request_id: requestId,
-      payload_hash: payloadHash,
-      work_id: payload.work_id,
-      date: payload.date,
-      activity_id: payload.activity_id,
-      activity_title: payload.activity_title,
-      records: records,
-      done_count: records.filter(function(r) { return r.completed; }).length,
-      total_count: records.length
-    };
-    if (isRetry) data.is_retry = true;
-    return data;
-  }
-
+  /* ---------- 저장 데이터 ---------- */
   function hashOf(payload) {
     const sorted = (payload.records || []).slice().sort(function(a, b) {
       return String(a.student_id).localeCompare(String(b.student_id));
@@ -310,86 +333,104 @@ const GoogleSync = (function() {
     }));
   }
 
-  /* ---------- 저장 ---------- */
-  async function sendSaveRequest(payload) {
-    const requestId = makeRequestId();
-    const payloadHash = hashOf(payload);
-    const data = buildSaveData(payload, requestId, payloadHash, false);
-
-    try {
-      const result = await sendAction('save', data, 20000);
-
-      if (result && result.success) {
-        const already = result.alreadyWritten === true || result.already_written === true;
-        return {
-          success: true,
-          request_id: requestId,
-          payload_hash: payloadHash,
-          status: already ? 'ALREADY_WRITTEN' : 'SAVED',
-          server_work_id: pick(result, ['work_id', 'workId']) || payload.work_id
-        };
-      }
-
-      const code = String((result && result.error) || 'UNKNOWN');
+  function buildSaveData(payload, requestId, payloadHash, isRetry, revision) {
+    const records = (payload.records || []).map(function(r) {
       return {
-        success: false,
-        request_id: requestId,
-        payload_hash: payloadHash,
-        status: isUncertainCode(code) ? 'SERVER_ERROR' : 'FAILED',
-        error: code,
-        message: (result && result.message) || translateError(code)
+        student_id: String(r.student_id),
+        student_number: Number(r.student_number) || 0,
+        completed: !!r.completed,
+        completed_at: r.completed_at || null
       };
-
-    } catch (err) {
-      return {
-        success: false,
-        request_id: requestId,
-        payload_hash: payloadHash,
-        status: 'UNCERTAIN',
-        error: err.message,
-        message: translateError(err.message)
-      };
-    }
+    });
+    const data = {
+      request_id: requestId,
+      payload_hash: payloadHash,
+      work_id: payload.work_id,
+      date: payload.date,
+      activity_id: payload.activity_id,
+      activity_title: payload.activity_title,
+      records: records,
+      done_count: records.filter(function(r) { return r.completed; }).length,
+      total_count: records.length,
+      revision: revision,
+      rev: revision,
+      version: revision,
+      base_revision: getRev(payload.work_id),
+      saved_revision: Number(payload.saved_revision) || 0
+    };
+    if (isRetry) data.is_retry = true;
+    return data;
   }
 
-  /* ---------- 같은 요청 재시도 ---------- */
-  async function retrySave(originalPayload, requestId, payloadHash) {
-    const data = buildSaveData(originalPayload, requestId, payloadHash, true);
+  /* ---------- 저장 실행 (버전 충돌 자동 복구) ---------- */
+  async function performSave(payload, requestId, payloadHash, isRetry) {
+    let hint = 0;
+    let last = null;
+    let usedRev = 0;
 
-    try {
-      const result = await sendAction('save', data, 20000);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      usedRev = nextRevision(payload, hint);
+      const data = buildSaveData(payload, requestId, payloadHash, isRetry, usedRev);
+
+      let result;
+      try {
+        result = await sendAction('save', data, 20000);
+      } catch (err) {
+        return {
+          success: false,
+          request_id: requestId,
+          payload_hash: payloadHash,
+          status: 'UNCERTAIN',
+          error: err.message,
+          message: translateError(err.message),
+          revision: usedRev
+        };
+      }
 
       if (result && result.success) {
+        setRev(payload.work_id, usedRev);
         const already = result.alreadyWritten === true || result.already_written === true;
         return {
           success: true,
           request_id: requestId,
           payload_hash: payloadHash,
-          status: already ? 'ALREADY_WRITTEN' : 'RETRY_SAVED',
-          server_work_id: pick(result, ['work_id', 'workId']) || originalPayload.work_id
+          status: already ? 'ALREADY_WRITTEN' : (isRetry ? 'RETRY_SAVED' : 'SAVED'),
+          server_work_id: pick(result, ['work_id', 'workId']) || payload.work_id,
+          revision: usedRev
         };
       }
 
-      const code = String((result && result.error) || 'UNKNOWN');
-      return {
-        success: false,
-        request_id: requestId,
-        payload_hash: payloadHash,
-        status: isUncertainCode(code) ? 'SERVER_ERROR' : 'FAILED',
-        error: code,
-        message: (result && result.message) || '재시도 중 서버 오류가 발생했습니다.'
-      };
-
-    } catch (err) {
-      return {
-        success: false,
-        request_id: requestId,
-        payload_hash: payloadHash,
-        status: 'UNCERTAIN',
-        error: err.message,
-        message: translateError(err.message)
-      };
+      last = result;
+      const conflict = parseConflict(result);
+      if (conflict && attempt < 2) {
+        hint = conflict.serverRev != null
+          ? Math.max(hint, conflict.serverRev)
+          : Math.max(hint, getRev(payload.work_id) + 1, Date.now());
+        continue;
+      }
+      break;
     }
+
+    const code = String((last && last.error) || 'UNKNOWN');
+    return {
+      success: false,
+      request_id: requestId,
+      payload_hash: payloadHash,
+      status: isUncertainCode(code) ? 'SERVER_ERROR' : 'FAILED',
+      error: code,
+      message: (last && last.message) || translateError(code),
+      revision: usedRev
+    };
+  }
+
+  function sendSaveRequest(payload) {
+    const requestId = makeRequestId();
+    const payloadHash = hashOf(payload);
+    return performSave(payload, requestId, payloadHash, false);
+  }
+
+  function retrySave(originalPayload, requestId, payloadHash) {
+    return performSave(originalPayload, requestId, payloadHash, true);
   }
 
   /* ---------- 저장 확인 ---------- */
@@ -403,8 +444,7 @@ const GoogleSync = (function() {
       if (result && result.success) {
         const found = result.found != null ? toBool(result.found)
           : result.exists != null ? toBool(result.exists)
-          : result.log_found != null ? toBool(result.log_found)
-          : null;
+          : result.log_found != null ? toBool(result.log_found) : null;
         const idMatch = pick(result, ['request_id_match', 'requestIdMatch', 'id_match']);
         const hashMatch = pick(result, ['hash_match', 'hashMatch', 'payload_hash_match']);
 
@@ -442,7 +482,6 @@ const GoogleSync = (function() {
           message: (result && result.message) || ''
         }
       };
-
     } catch (err) {
       return {
         success: false,
@@ -452,7 +491,7 @@ const GoogleSync = (function() {
     }
   }
 
-  /* ---------- 목록 조회 ---------- */
+  /* ---------- 조회 ---------- */
   async function loadPastRecords(options) {
     const opt = options || {};
     try {
@@ -467,34 +506,22 @@ const GoogleSync = (function() {
           : Array.isArray(result.list) ? result.list
           : Array.isArray(result.items) ? result.items
           : Array.isArray(result.works) ? result.works : [];
-        return {
-          success: true,
-          records: raw.map(normalizeSummary).filter(Boolean)
-        };
+        return { success: true, records: raw.map(normalizeSummary).filter(Boolean) };
       }
-
       return {
         success: false,
         records: [],
         error: (result && result.error) || 'UNKNOWN',
         message: (result && result.message) || ''
       };
-
     } catch (err) {
-      return {
-        success: false,
-        records: [],
-        error: err.message,
-        message: translateError(err.message)
-      };
+      return { success: false, records: [], error: err.message, message: translateError(err.message) };
     }
   }
 
-  /* ---------- 상세 조회 ---------- */
   async function loadWorkDetail(workId) {
     try {
       const result = await sendAction('load', { work_id: workId }, 20000);
-
       if (result && result.success) {
         const raw = result.work || result.record ||
           ((pick(result, ['work_id', 'workId']) != null || Array.isArray(result.records)) ? result : null);
@@ -502,21 +529,14 @@ const GoogleSync = (function() {
         if (work && !work.work_id) work.work_id = String(workId);
         return { success: !!work, work: work };
       }
-
       return {
         success: false,
         work: null,
         error: (result && result.error) || 'NOT_FOUND',
         message: (result && result.message) || ''
       };
-
     } catch (err) {
-      return {
-        success: false,
-        work: null,
-        error: err.message,
-        message: translateError(err.message)
-      };
+      return { success: false, work: null, error: err.message, message: translateError(err.message) };
     }
   }
 
