@@ -6,33 +6,28 @@
 const GoogleSync = (function() {
   'use strict';
 
-  // ===== 설정 관리 (localStorage) =====
   const CONFIG_KEY = 'eduboard_google_config';
 
-  /**
-   * 저장된 설정 불러오기
-   * @returns {object} { webAppUrl, token }
-   */
   function getConfig() {
     try {
       const raw = localStorage.getItem(CONFIG_KEY);
       if (!raw) return { webAppUrl: '', token: '' };
-      return JSON.parse(raw);
+      const cfg = JSON.parse(raw);
+      return {
+        webAppUrl: String(cfg.webAppUrl || '').trim(),
+        token: String(cfg.token || '').trim()
+      };
     } catch (e) {
       console.error('[GoogleSync] 설정 로드 실패:', e);
       return { webAppUrl: '', token: '' };
     }
   }
 
-  /**
-   * 설정 저장하기
-   * @param {object} config - { webAppUrl, token }
-   */
   function saveConfig(config) {
     try {
       localStorage.setItem(CONFIG_KEY, JSON.stringify({
-        webAppUrl: (config.webAppUrl || '').trim(),
-        token: (config.token || '').trim()
+        webAppUrl: String(config.webAppUrl || '').trim(),
+        token: String(config.token || '').trim()
       }));
       return true;
     } catch (e) {
@@ -41,19 +36,54 @@ const GoogleSync = (function() {
     }
   }
 
-  /**
-   * 설정 유효성 검사
-   */
   function isConfigValid() {
     const config = getConfig();
     return !!(config.webAppUrl && config.token);
   }
 
-  // ===== 내부 유틸 =====
+  /**
+   * 서버 응답 정규화
+   * 기본 계약: { success: true, ... }
+   * 호환 허용: { ok: true }, { status: "success" }, { result: "success" }
+   * 단, success가 명시적으로 false이면 ok:true로 덮지 않습니다.
+   */
+  function normalizeResult(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return {
+        success: false,
+        error: 'BAD_RESPONSE',
+        message: '서버 응답이 JSON 객체가 아닙니다.'
+      };
+    }
+
+    const out = Object.assign({}, raw);
+
+    const explicitSuccess =
+      typeof out.success === 'boolean' ? out.success : null;
+
+    const altSuccess =
+      out.ok === true ||
+      out.status === 'success' ||
+      out.status === 'ok' ||
+      out.result === 'success';
+
+    out.success = explicitSuccess !== null ? explicitSuccess : altSuccess;
+
+    const statusError =
+      out.status && out.status !== 'success' && out.status !== 'ok'
+        ? out.status
+        : '';
+
+    out.error = out.error || out.err || out.code || statusError || '';
+    out.message = out.message || out.msg || out.error || '';
+
+    return out;
+  }
 
   /**
    * 실제 fetch 요청 전송 (공통)
    * 결정 #7: Content-Type을 text/plain으로 고정하여 CORS 프리플라이트 우회
+   * 결정 #8: no-cors 금지, 응답 본문을 직접 읽음
    */
   async function sendAction(action, data, timeoutMs = 15000) {
     const config = getConfig();
@@ -65,62 +95,86 @@ const GoogleSync = (function() {
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      // 요청 본문 구성 (token은 본문에 포함하여 URL에 노출되지 않게 함)
       const body = JSON.stringify({
         action: action,
         token: config.token,
-        client_version: APP_VERSION,
-        data: data,
+        client_version: typeof APP_VERSION !== 'undefined' ? APP_VERSION : '4.0.2',
+        data: data || {},
         timestamp: Date.now()
       });
 
       const response = await fetch(config.webAppUrl, {
         method: 'POST',
         headers: {
-          'Content-Type': 'text/plain;charset=utf-8'  // CORS 프리플라이트 우회
+          'Content-Type': 'text/plain;charset=utf-8'
         },
         body: body,
-        signal: controller.signal
+        signal: controller.signal,
+        redirect: 'follow'
       });
 
       clearTimeout(timeoutId);
 
+      const text = await response.text();
+
       if (!response.ok) {
-        throw new Error(`HTTP_${response.status}`);
+        throw new Error('HTTP_' + response.status);
       }
 
-      const result = await response.json();
-      return result;
+      let json;
+      try {
+        json = JSON.parse(text);
+      } catch (e) {
+        console.error('[GoogleSync] JSON이 아닌 응답:', text.slice(0, 200));
+        throw new Error('BAD_JSON');
+      }
+
+      return normalizeResult(json);
+
     } catch (err) {
       clearTimeout(timeoutId);
-      if (err.name === 'AbortError') {
-        throw new Error('TIMEOUT');
-      }
-      if (err.message.startsWith('HTTP_')) {
-        throw err;
-      }
-      // 네트워크 오류, CORS 차단 등
+      if (err.name === 'AbortError') throw new Error('TIMEOUT');
+      if (err.message && err.message.startsWith('HTTP_')) throw err;
+      if (err.message === 'BAD_JSON') throw err;
       throw new Error('NETWORK_ERROR');
     }
   }
 
-  // ===== 공개 API =====
+  function detailOf(result) {
+    if (!result) return '';
+    const parts = [];
+    if (result.error) parts.push(String(result.error));
+    if (result.message && result.message !== result.error) parts.push(String(result.message));
+    return parts.join(' · ');
+  }
 
-  /**
-   * 연결 테스트 (ping)
-   * @returns {Promise<object>} { success, message, serverTime? }
-   */
   async function testConnection() {
     try {
       const result = await sendAction('ping', {}, 8000);
+
       if (result && result.success) {
         return {
           success: true,
           message: '서버 연결 성공',
-          serverTime: result.serverTime || null
+          serverTime: result.serverTime || result.server_time || null
         };
       }
-      return { success: false, message: '서버 응답 이상' };
+
+      const detail = detailOf(result);
+      const lower = detail.toLowerCase();
+
+      if (lower.includes('unknown_action') || lower.includes('unknown action') || lower.includes('지원하지 않는 action')) {
+        return {
+          success: false,
+          message: '서버에 ping 기능이 없습니다. Apps Script의 doPost에 ping 분기를 추가하거나, 클라이언트를 서버 action 이름에 맞춰야 합니다.' + (detail ? ' (' + detail + ')' : '')
+        };
+      }
+
+      return {
+        success: false,
+        message: '서버가 성공 응답을 주지 않았습니다.' + (detail ? ' 서버 메시지: ' + detail : ' 응답 형식이 { success: true }인지 확인하세요.')
+      };
+
     } catch (err) {
       return {
         success: false,
@@ -132,30 +186,22 @@ const GoogleSync = (function() {
   /**
    * 저장 요청 전송
    * 결정 #5: student_name은 제외하고 student_id, student_number만 전송
-   * 결정 #11: payload_hash를 포함하여 중복/변경 감지
-   * 
-   * @param {object} payload - {
-   *   work_id: string,
-   *   date: string (YYYY-MM-DD),
-   *   activity_id: string,
-   *   activity_title: string,
-   *   records: [{ student_id, student_number, completed, completed_at }]
-   * }
-   * @returns {Promise<object>} { success, request_id, status }
+   * 결정 #11: payload_hash 포함
    */
   async function sendSaveRequest(payload) {
     const requestId = generateUUID();
-    
-    // payload_hash 생성 (records를 정렬하여 일관성 보장)
-    const sortedRecords = [...(payload.records || [])].sort((a, b) => 
-      a.student_id.localeCompare(b.student_id)
+
+    const sortedRecords = [...(payload.records || [])].sort((a, b) =>
+      String(a.student_id).localeCompare(String(b.student_id))
     );
+
     const hashSource = JSON.stringify({
       work_id: payload.work_id,
       date: payload.date,
       activity_id: payload.activity_id,
       records: sortedRecords
     });
+
     const payloadHash = simpleHash(hashSource);
 
     const data = {
@@ -175,39 +221,37 @@ const GoogleSync = (function() {
 
     try {
       const result = await sendAction('save', data);
-      
+
       if (result && result.success) {
+        const already =
+          result.alreadyWritten === true ||
+          result.already_written === true;
+
         return {
           success: true,
           request_id: requestId,
           payload_hash: payloadHash,
-          status: result.alreadyWritten ? 'ALREADY_WRITTEN' : 'SAVED',
+          status: already ? 'ALREADY_WRITTEN' : 'SAVED',
           server_work_id: result.work_id || payload.work_id
         };
       }
 
-      // 서버가 명시적 실패 응답
-      if (result && result.error === 'LOCK_FAILED') {
-        return {
-          success: false,
-          request_id: requestId,
-          payload_hash: payloadHash,
-          status: 'SERVER_ERROR',
-          error: 'LOCK_FAILED',
-          message: '서버가 다른 요청을 처리 중입니다. 잠시 후 다시 시도하세요.'
-        };
-      }
+      const code = String((result && result.error) || 'UNKNOWN');
+      const message = (result && result.message) || translateError(code);
+
+      // 결정 #12: lock/서버 오류는 불확실 상태, 인증/검증 실패는 확정 실패
+      const uncertain = /LOCK|BUSY|SERVER_ERROR|TIMEOUT/i.test(code);
 
       return {
         success: false,
         request_id: requestId,
         payload_hash: payloadHash,
-        status: 'SERVER_ERROR',
-        error: result?.error || 'UNKNOWN',
-        message: '서버 응답이 올바르지 않습니다.'
+        status: uncertain ? 'SERVER_ERROR' : 'FAILED',
+        error: code,
+        message: message
       };
+
     } catch (err) {
-      // 결정 #12: 네트워크 오류/timeout은 불확실 상태로 처리
       return {
         success: false,
         request_id: requestId,
@@ -221,12 +265,7 @@ const GoogleSync = (function() {
 
   /**
    * 저장 확인 (verify)
-   * 결정 #10: match는 저장로그에 request_id가 있을 때만 true
-   * 결정 #11: request_id + payload_hash 모두 일치 시만 인정
-   * 
-   * @param {string} requestId - 확인할 요청 ID
-   * @param {string} payloadHash - 확인할 페이로드 해시
-   * @returns {Promise<object>} { success, matched, details }
+   * 결정 #10, #11: request_id + payload_hash 모두 일치 시만 matched
    */
   async function verifySave(requestId, payloadHash) {
     try {
@@ -236,12 +275,12 @@ const GoogleSync = (function() {
       });
 
       if (result && result.success) {
-        // 결정 #10, #11: 두 값이 모두 일치할 때만 true
         const matched = !!(
           result.found &&
           result.request_id_match &&
           result.hash_match
         );
+
         return {
           success: true,
           matched: matched,
@@ -258,26 +297,29 @@ const GoogleSync = (function() {
       return {
         success: false,
         matched: false,
-        details: { error: result?.error || 'UNKNOWN' }
+        details: {
+          error: (result && result.error) || 'UNKNOWN',
+          message: (result && result.message) || ''
+        }
       };
+
     } catch (err) {
       return {
         success: false,
         matched: false,
-        details: { error: err.message }
+        details: { error: err.message, message: translateError(err.message) }
       };
     }
   }
 
   /**
-   * 같은 요청 재시도 (동일 request_id + payload_hash 유지)
-   * 결정 #12, #13: 불확실 상태 해소용
-   * 서버는 동일 request_id를 감지하여 이력 보관 처리
+   * 같은 요청 재시도
+   * 결정 #12, #13: 동일 request_id + payload_hash 유지
    */
   async function retrySave(originalPayload, requestId, payloadHash) {
     const data = {
-      request_id: requestId,          // 원본 유지
-      payload_hash: payloadHash,      // 원본 유지
+      request_id: requestId,
+      payload_hash: payloadHash,
       work_id: originalPayload.work_id,
       date: originalPayload.date,
       activity_id: originalPayload.activity_id,
@@ -288,29 +330,37 @@ const GoogleSync = (function() {
         completed: !!r.completed,
         completed_at: r.completed_at || null
       })),
-      is_retry: true                  // 서버에 재시도임을 알림
+      is_retry: true
     };
 
     try {
       const result = await sendAction('save', data);
 
       if (result && result.success) {
+        const already =
+          result.alreadyWritten === true ||
+          result.already_written === true;
+
         return {
           success: true,
           request_id: requestId,
           payload_hash: payloadHash,
-          status: result.alreadyWritten ? 'ALREADY_WRITTEN' : 'RETRY_SAVED'
+          status: already ? 'ALREADY_WRITTEN' : 'RETRY_SAVED'
         };
       }
+
+      const code = String((result && result.error) || 'UNKNOWN');
+      const uncertain = /LOCK|BUSY|SERVER_ERROR|TIMEOUT/i.test(code);
 
       return {
         success: false,
         request_id: requestId,
         payload_hash: payloadHash,
-        status: 'SERVER_ERROR',
-        error: result?.error || 'UNKNOWN',
-        message: '재시도 중 서버 오류가 발생했습니다.'
+        status: uncertain ? 'SERVER_ERROR' : 'FAILED',
+        error: code,
+        message: (result && result.message) || '재시도 중 서버 오류가 발생했습니다.'
       };
+
     } catch (err) {
       return {
         success: false,
@@ -323,11 +373,6 @@ const GoogleSync = (function() {
     }
   }
 
-  /**
-   * 과거 기록 목록 불러오기
-   * @param {object} options - { date?, activity_id?, limit? }
-   * @returns {Promise<object>} { success, records: [...] }
-   */
   async function loadPastRecords(options = {}) {
     try {
       const result = await sendAction('list', {
@@ -337,17 +382,21 @@ const GoogleSync = (function() {
       });
 
       if (result && result.success) {
-        return {
-          success: true,
-          records: Array.isArray(result.records) ? result.records : []
-        };
+        const records =
+          Array.isArray(result.records) ? result.records :
+          Array.isArray(result.list) ? result.list :
+          Array.isArray(result.items) ? result.items : [];
+
+        return { success: true, records: records };
       }
 
       return {
         success: false,
         records: [],
-        error: result?.error || 'UNKNOWN'
+        error: (result && result.error) || 'UNKNOWN',
+        message: (result && result.message) || ''
       };
+
     } catch (err) {
       return {
         success: false,
@@ -358,11 +407,6 @@ const GoogleSync = (function() {
     }
   }
 
-  /**
-   * 특정 작업 상세 불러오기
-   * @param {string} workId
-   * @returns {Promise<object>}
-   */
   async function loadWorkDetail(workId) {
     try {
       const result = await sendAction('load', { work_id: workId });
@@ -377,8 +421,10 @@ const GoogleSync = (function() {
       return {
         success: false,
         work: null,
-        error: result?.error || 'NOT_FOUND'
+        error: (result && result.error) || 'NOT_FOUND',
+        message: (result && result.message) || ''
       };
+
     } catch (err) {
       return {
         success: false,
@@ -389,22 +435,22 @@ const GoogleSync = (function() {
     }
   }
 
-  // ===== 오류 메시지 번역 =====
   function translateError(errCode) {
     const map = {
       'GOOGLE_NOT_CONFIGURED': 'Google 연동 설정이 완료되지 않았습니다. 교사용 화면의 설정에서 웹 앱 주소와 토큰을 입력하세요.',
       'TIMEOUT': '서버 응답이 너무 오래 걸립니다. 인터넷 연결을 확인하고 잠시 후 다시 시도하세요.',
-      'NETWORK_ERROR': '서버와 통신할 수 없습니다. 인터넷 연결을 확인하세요.',
+      'NETWORK_ERROR': '서버와 통신할 수 없습니다. 인터넷 연결 또는 웹 앱 배포 설정을 확인하세요.',
+      'BAD_JSON': '서버가 JSON이 아닌 응답을 보냈습니다. 웹 앱 주소가 /exec로 끝나는지, Apps Script가 JSON을 반환하는지 확인하세요.',
+      'BAD_RESPONSE': '서버 응답 형식이 올바르지 않습니다.',
       'HTTP_401': '인증에 실패했습니다. 토큰을 다시 확인하세요.',
-      'HTTP_403': '접근 권한이 없습니다.',
-      'HTTP_404': '서버 주소를 찾을 수 없습니다. 웹 앱 주소를 확인하세요.',
-      'HTTP_500': '서버 내부 오류가 발생했습니다.',
+      'HTTP_403': '접근 권한이 없습니다. 웹 앱 배포 권한과 토큰을 확인하세요.',
+      'HTTP_404': '서버 주소를 찾을 수 없습니다. 웹 앱 주소가 /exec로 끝나는지 확인하세요.',
+      'HTTP_500': '서버 내부 오류가 발생했습니다. Apps Script 실행 로그를 확인하세요.',
       'LOCK_FAILED': '서버가 다른 요청을 처리 중입니다. 잠시 후 다시 시도하세요.'
     };
-    return map[errCode] || `알 수 없는 오류 (${errCode})`;
+    return map[errCode] || ('알 수 없는 오류 (' + errCode + ')');
   }
 
-  // ===== 공개 인터페이스 =====
   return {
     getConfig,
     saveConfig,
@@ -419,7 +465,6 @@ const GoogleSync = (function() {
   };
 })();
 
-// 전역 노출 (teacher.js에서 사용)
 if (typeof window !== 'undefined') {
   window.GoogleSync = GoogleSync;
 }
