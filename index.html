@@ -25,11 +25,51 @@
   width:100%;padding:10px 13px;border:2px solid var(--line);border-radius:11px;
   font-size:14.5px;font-family:inherit;background:#fff;color:var(--ink)}
 #gSealModal .btn{width:100%;min-height:46px;font-size:14px}
-#gRecModal .setRow label,#gResetModal .setRow label{margin:0}
-#gRecModal .viewSwitch button{padding:6px 12px;font-size:12.5px}
 #recStudentSearch:focus{outline:none;border-color:var(--green)}
 #rsScopes label:has(input:checked){border-color:var(--green);background:#eef7f1}
 #goRoster{padding:3px 9px;font-size:11.5px;min-height:26px;border-width:1.5px;border-radius:8px}
+
+/* ===== 누적 기록 작업대 ===== */
+#gRecModal{padding:10px}
+#gRecModal .mCard{
+  width:min(1620px,97vw);height:95vh;max-height:95vh;
+  display:flex;flex-direction:column;gap:8px;
+  padding:14px 18px 12px;overflow:hidden;position:relative;
+  transition:width .18s ease,height .18s ease,border-radius .18s ease}
+#gRecModal .mCard::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;
+  background:linear-gradient(90deg,var(--green),var(--bright) 46%,var(--amber))}
+#gRecModal.rec-full{padding:0}
+#gRecModal.rec-full .mCard{width:100vw;height:100vh;max-height:100vh;border-radius:0}
+#gRecModal .mCard>*{flex:none}
+#gRecModal .rec-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:2px}
+#gRecModal .rec-head h3{margin:0;font-size:17px}
+#gRecModal #recFullBtn{min-height:32px;padding:5px 12px;font-size:12.5px;white-space:nowrap}
+#gRecModal .mSub{margin:0;font-size:11.5px;line-height:1.4;color:var(--muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gRecModal .rec-tools{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0}
+#gRecModal .rec-tools label{font-size:12px;font-weight:700;color:var(--muted);display:flex;align-items:center}
+#gRecModal .rec-tools select{padding:5px 8px;font-size:12.5px;border-radius:8px}
+#gRecModal .rec-tools .btn.small{min-height:30px;padding:5px 11px;font-size:12px}
+#gRecModal .viewSwitch{margin:0;padding:3px}
+#gRecModal .viewSwitch button{padding:5px 12px;font-size:12.5px}
+#gRecModal #recSummary{flex-wrap:nowrap;overflow-x:auto;margin:0;padding-bottom:2px;min-height:0;
+  scrollbar-width:thin;scrollbar-color:var(--thumb,#9db8a6) var(--track,#e6dcc6)}
+#gRecModal #recSummary .pill{flex:none}
+#gRecModal #recWrap{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;margin:0;
+  scrollbar-width:thin;scrollbar-color:var(--thumb,#9db8a6) var(--track,#e6dcc6)}
+#gRecModal #recWrap::-webkit-scrollbar{width:11px;height:11px}
+#gRecModal #recWrap::-webkit-scrollbar-track{background:var(--track,#e6dcc6);border-radius:999px}
+#gRecModal #recWrap::-webkit-scrollbar-thumb{background:var(--thumb,#9db8a6);border-radius:999px;border:2px solid var(--track,#e6dcc6)}
+#gRecModal #recWrap::-webkit-scrollbar-thumb:hover{background:var(--green)}
+#gRecModal #recTable.dense td,#gRecModal #recTable.dense th{padding:3px 5px}
+#gRecModal #recTable.dense thead th{font-size:11px;line-height:1.25}
+#gRecModal #recMsg{margin:0;min-height:16px;font-size:11.5px}
+#gRecModal .mRow{margin:0}
+@media (max-width:760px){
+  #gRecModal .mCard{width:100vw;height:100vh;max-height:100vh;border-radius:0}
+  #gRecModal{padding:0}
+  #gRecModal .mSub{white-space:normal}
+}
 </style>
 </head>
 <body>
@@ -216,9 +256,9 @@
 
 <div id="toast" role="status"></div>
 
-<script src="common.js?v=431"></script>
-<script src="google.js?v=431"></script>
-<script src="student.js?v=431"></script>
-<script src="teacher.js?v=431"></script>
+<script src="common.js?v=432"></script>
+<script src="google.js?v=432"></script>
+<script src="student.js?v=432"></script>
+<script src="teacher.js?v=432"></script>
 </body>
 </html>

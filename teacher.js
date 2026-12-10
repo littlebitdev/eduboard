@@ -1,7 +1,7 @@
 /* teacher.js — 교사용 창 (유일한 데이터 주인)
-   버전: 4.2.0 (저장 / 마감 모델)
+   버전: 4.3.2
    IndexedDB 소유 · 명단/탭 관리 · postMessage 동기화
-   Google 저장/마감 · 누적 기록 보기 · 시트 복원 · JSON 백업/복원 · 초기화 */
+   Google 저장/마감 · 누적 기록(작업대) · 시트 복원 · JSON 백업/복원 · 초기화 */
 (function(){
 "use strict";
 if(IS_STUDENT) return;
@@ -14,7 +14,6 @@ $('verPill').textContent='v'+APP_VERSION;
 
 var HAS_GOOGLE=(typeof window.GoogleSync!=='undefined')&&!!window.GoogleSync;
 
-/* ---------- 가상 이름 ---------- */
 const NAMES=['김하늘','이도윤','박서아','최시우','정하윤','강지호','조은서','윤도현','임채아','한주원','오시온','서유준','신아린','황건우','안소율','송민재','류다온','백이준','남지우','문가온','양서진','고은우','손태오','배나율','진해솔','엄도겸','채리안','표지안','탁서준','하은찬','노아람','도연우'];
 const SUR=['김','이','박','최','정','강','조','윤','임','한','오','서','신','황','안','송','류','백','남','문','양','고','손','배','진','엄','채','표','탁','하','노','도'];
 const GA=['하','도','서','시','지','은','채','주','유','아','건','소','민','다','이','가','태','나','해','리','연','준','예','슬','봄','별','솔','온','율','담','라','우'];
@@ -25,7 +24,6 @@ function virtualName(i){
   return SUR[(k*7)%SUR.length]+GA[(k*11+3)%GA.length]+GB[(k*13+5)%GB.length];
 }
 
-/* ---------- 상태 ---------- */
 const S={students:[],tabs:[],works:{},marks:{},
   settings:{pct:50,cooldown:400,palm:true,activeTab:null,rosterKind:'virtual'},
   storageOk:true,studentCurrentTab:null};
@@ -829,7 +827,6 @@ function buildPayload(){
     const r=m[s.id];
     return {student_id:s.id,student_number:s.number,completed:!!(r&&r.completed),completed_at:r&&r.completed?r.changedAt:null};
   });
-  /* 기록 있는 비활성 학생도 포함 (과거 기록 보존·수정 가능) */
   S.students.forEach(s=>{
     if(!s.active&&m[s.id]){
       const r=m[s.id];
@@ -960,7 +957,6 @@ function applySealAction(action,workId){
   const t=S.tabs.find(x=>x.workId===workId);
   if(action==='reset'){
     if(!t)return;
-    const oldW=S.works[workId];
     delete S.works[workId];delete S.marks[workId];
     const newWid='w'+rid();
     t.workId=newWid;t.date=today();
@@ -986,47 +982,64 @@ function applySealAction(action,workId){
   }
 }
 
-/* ================= 누적 기록 보기 ================= */
+/* ================= 누적 기록 (작업대) ================= */
 function rateColor(r){return r>=0.9?'var(--bright)':r>=0.6?'var(--amberD)':'var(--bad)';}
 function rateBg(r){return r>=0.9?'#e3f4e9':r>=0.6?'#fdf3dc':'#fbe7e7';}
+
+function recFullOn(){try{return localStorage.getItem('eduboard_rec_full')==='1';}catch(e){return false;}}
+function applyRecFull(){
+  const m=$('gRecModal'); if(!m)return;
+  const on=recFullOn();
+  m.classList.toggle('rec-full',on);
+  const b=$('recFullBtn');
+  if(b){b.textContent=on?'⛶ 창 모드':'⛶ 전체 화면';b.setAttribute('aria-pressed',on?'true':'false');}
+}
+function toggleRecFull(){
+  try{localStorage.setItem('eduboard_rec_full',recFullOn()?'0':'1');}catch(e){}
+  applyRecFull();
+}
 
 function ensureRecordsUI(){
   if($('gRecModal'))return;
   const m=document.createElement('div');
   m.className='modal';m.id='gRecModal';
   m.innerHTML='<div class="mCard wide">'+
-    '<h3>누적 기록</h3>'+
-    '<div class="mSub">시트 [기록]에 쌓인 확정 저장 결과를 모아서 봅니다. 이름은 이 PC 명단에서만 가져오며 시트에는 이름이 없습니다.</div>'+
-    '<div class="setRow" style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center">'+
+    '<div class="rec-head">'+
+      '<h3>누적 기록</h3>'+
+      '<button type="button" class="btn ghost small" id="recFullBtn" aria-pressed="false" title="전체 화면 ↔ 창 모드 전환">⛶ 전체 화면</button>'+
+    '</div>'+
+    '<div class="mSub">시트 [기록] 기준 · 이름은 이 PC 명단과 연결해 표시 · 번호만 시트에 저장</div>'+
+    '<div class="setRow rec-tools">'+
       '<div class="viewSwitch" style="margin:0;padding:4px">'+
         '<button type="button" id="recModeM">매트릭스</button>'+
         '<button type="button" id="recModeS">요약</button>'+
         '<button type="button" id="recModeT">학생별</button>'+
       '</div>'+
-      '<label style="margin:0;gap:6px">기간 <select id="recKind" style="width:auto;min-width:104px">'+
+      '<label style="margin:0;gap:6px">기간 <select id="recKind" style="width:auto;min-width:96px">'+
         '<option value="all">전체</option><option value="month">월</option>'+
         '<option value="quarter">분기</option><option value="semester">학기</option></select></label>'+
-      '<label style="margin:0;gap:6px"><select id="recPeriod" style="width:auto;min-width:130px"></select></label>'+
-      '<label style="margin:0;gap:6px">활동 <select id="recAct" style="width:auto;min-width:140px"><option value="">전체</option></select></label>'+
-      '<label style="margin:0;gap:6px">정렬 <select id="recSort" style="width:auto;min-width:130px">'+
+      '<label style="margin:0;gap:6px"><select id="recPeriod" style="width:auto;min-width:120px"></select></label>'+
+      '<label style="margin:0;gap:6px">활동 <select id="recAct" style="width:auto;min-width:130px"><option value="">전체</option></select></label>'+
+      '<label style="margin:0;gap:6px">정렬 <select id="recSort" style="width:auto;min-width:120px">'+
         '<option value="number">번호순</option><option value="rate">완료율 낮은순</option>'+
         '<option value="rateDesc">완료율 높은순</option><option value="name">이름순</option></select></label>'+
       '<button class="btn ghost small" id="recReload" type="button">새로고침</button>'+
       '<button class="btn ghost small" id="recCsv" type="button">CSV</button>'+
     '</div>'+
-    '<div id="recStudentPick" style="display:none;margin-bottom:10px">'+
-      '<input id="recStudentSearch" type="text" placeholder="이름 또는 번호로 찾기" style="width:100%;padding:9px 12px;border:2px solid var(--line);border-radius:10px;font:inherit">'+
+    '<div id="recStudentPick" style="display:none;margin-bottom:8px">'+
+      '<input id="recStudentSearch" type="text" placeholder="이름 또는 번호로 찾기" style="width:100%;padding:8px 12px;border:2px solid var(--line);border-radius:10px;font:inherit">'+
     '</div>'+
-    '<div class="chips" id="recSummary" style="margin-bottom:10px"></div>'+
-    '<div class="tListWrap" id="recWrap" style="max-height:min(52vh,440px)">'+
+    '<div class="chips" id="recSummary" style="margin-bottom:8px"></div>'+
+    '<div class="tListWrap" id="recWrap">'+
       '<table class="tTable" id="recTable"><thead id="recHead"></thead><tbody id="recBody"></tbody></table>'+
     '</div>'+
     '<div class="qMsg" id="recMsg" aria-live="polite"></div>'+
-    '<div class="mRow"><span class="pill mute" id="recState">조회 전</span><span class="sp"></span>'+
+    '<div class="mRow" style="margin-top:10px"><span class="pill mute" id="recState">조회 전</span><span class="sp"></span>'+
     '<button class="btn green" id="recClose" type="button">닫기</button></div>'+
     '</div>';
   document.body.appendChild(m);
   $('recClose').addEventListener('click',()=>m.classList.remove('show'));
+  $('recFullBtn').addEventListener('click',toggleRecFull);
   $('recReload').addEventListener('click',loadRecords);
   $('recCsv').addEventListener('click',recordsCsv);
   $('recModeM').addEventListener('click',()=>{recF.mode='matrix';recOpen=null;renderRecords();});
@@ -1043,6 +1056,7 @@ function ensureRecordsUI(){
     recOpen=recOpen===tr.dataset.key?null:tr.dataset.key;
     renderRecords();
   });
+  applyRecFull();
 }
 function fillPeriodOptions(){
   const sel=$('recPeriod'); if(!sel)return;
@@ -1072,6 +1086,7 @@ function openRecords(){
   if(!HAS_GOOGLE||!GoogleSync.isConfigValid()){toast('Google 설정을 먼저 완료하세요.');return;}
   ensureRecordsUI();
   $('recKind').value=recF.kind;$('recSort').value=recF.sort;
+  applyRecFull();
   $('gRecModal').classList.add('show');
   if(!recData)loadRecords();
   else{fillPeriodOptions();fillRecordActivities();renderRecords();}
@@ -1143,6 +1158,7 @@ function renderRecords(){
   $('recModeS').classList.toggle('on',recF.mode==='summary');
   $('recModeT').classList.toggle('on',recF.mode==='student');
   $('recStudentPick').style.display=recF.mode==='student'?'':'none';
+  $('recTable').classList.toggle('dense',recF.mode==='matrix');
   const cols=recCols();let rows=recRows(cols);
   const head=$('recHead'),body=$('recBody'),sum=$('recSummary');
   if(!cols.length||!rows.length){
@@ -1160,8 +1176,8 @@ function renderRecords(){
     '<span class="pill ok">모두 완료 '+full+'명</span>'+
     '<span class="pill warn">미완료만 '+zero+'명</span>';
 
-  const stickyNum='position:sticky;left:0;z-index:3;background:#f2ede0;min-width:52px;width:52px';
-  const stickyName='position:sticky;left:52px;z-index:3;background:#f2ede0;min-width:96px;width:96px';
+  const stickyNum='position:sticky;left:0;z-index:3;background:#f2ede0;width:52px;min-width:52px';
+  const stickyName='position:sticky;left:52px;z-index:3;background:#f2ede0;width:96px;min-width:96px';
   const cellNum='position:sticky;left:0;z-index:1;background:var(--card);font-weight:800;text-align:center';
   const cellName='position:sticky;left:52px;z-index:1;background:var(--card);font-weight:700;white-space:nowrap';
 
@@ -1184,8 +1200,8 @@ function renderRecords(){
 
   if(recF.mode==='matrix'){
     head.innerHTML='<tr><th style="'+stickyNum+'">번호</th><th style="'+stickyName+'">이름</th>'+
-      cols.map(c=>'<th title="'+esc(c.date||'')+'" style="min-width:86px;text-align:center">'+esc(c.label)+(c.sealed?'':' ·')+'</th>').join('')+
-      '<th style="min-width:78px;text-align:center">완료/대상</th><th style="min-width:66px;text-align:center">완료율</th></tr>';
+      cols.map(c=>'<th title="'+esc(c.date||'')+'" style="min-width:64px;text-align:center">'+esc(c.label)+(c.sealed?'':' ·')+'</th>').join('')+
+      '<th style="min-width:72px;text-align:center">완료/대상</th><th style="min-width:58px;text-align:center">완료율</th></tr>';
     body.innerHTML=rows.map(r=>{
       const tds=cols.map(c=>{
         const i=recData.columns.findIndex(x=>x.key===c.key);
