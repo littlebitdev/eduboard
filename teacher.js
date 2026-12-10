@@ -1180,8 +1180,8 @@ function computeModel(seriesList,archiveBySeries,resolve){
   cols.forEach(c=>{
     (archiveBySeries[c.key]||[]).forEach(r=>{
       const id=r.studentId||('num:'+r.studentNumber);
-      if(!stu[id])stu[id]={student_id:r.studentId,student_number:r.studentNumber,snap:r.studentName||'',cells:{}};
-      stu[id].cells[c.key]=r.completed?1:0;
+      if(!stu[id])stu[id]={student_id:r.studentId,student_number:r.studentNumber,snap:r.studentName||'',cellObj:{}};
+      stu[id].cellObj[c.key]=r.completed?1:0;
     });
   });
   cols.forEach(c=>{
@@ -1201,19 +1201,19 @@ function computeModel(seriesList,archiveBySeries,resolve){
     if(a.base!==b.base)return a.base<b.base?-1:1;
     return (a.cycle||1)-(b.cycle||1);
   });
+  /* ★ 수정 핵심: cells를 cols 최종 순서와 같은 '배열'로 변환 (서버 matrix와 동일 계약) */
   const list=Object.keys(stu).map(id=>{
     const s=stu[id];
     const res=resolve?resolve(s.student_id,s.student_number,s.snap):{name:s.snap||'(이름 없음)',matched:false,note:''};
-    return {student_id:s.student_id,student_number:s.student_number,name:res.name,matched:res.matched,note:res.note,cells:s.cells};
+    const cells=cols.map(c=> s.cellObj[c.key]===undefined?-1:s.cellObj[c.key]);
+    let done=0,target=0;
+    cells.forEach(v=>{if(v===undefined||v<0)return;target++;if(v===1)done++;});
+    return {student_id:s.student_id,student_number:s.student_number,name:res.name,matched:res.matched,note:res.note,
+      cells:cells,done:done,target:target,rate:target?done/target:0};
   }).sort((a,b)=>(a.student_number-b.student_number)||String(a.student_id).localeCompare(String(b.student_id)));
-  list.forEach(s=>{
-    s.done=0;s.target=0;
-    cols.forEach(c=>{const v=s.cells[c.key];if(v===undefined)return;s.target++;if(v===1)s.done++;});
-    s.rate=s.target?s.done/s.target:0;
-  });
-  cols.forEach(c=>{
+  cols.forEach((c,ci)=>{
     c.done=0;c.target=0;
-    list.forEach(s=>{const v=s.cells[c.key];if(v===undefined)return;c.target++;if(v===1)c.done++;});
+    list.forEach(s=>{const v=s.cells[ci];if(v===undefined||v<0)return;c.target++;if(v===1)c.done++;});
   });
   const periods={months:[],quarters:[],semesters:[]};const seen={m:{},q:{},s:{}};
   cols.forEach(c=>{
