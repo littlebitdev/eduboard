@@ -5,19 +5,44 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>전자칠판 활동 관리</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=402">
+<link rel="stylesheet" href="style.css?v=420">
+<style>
+/* teacher.js가 동적으로 만드는 Google 연동 UI 전용 최소 스타일.
+   style.css 버전을 타지 않도록 여기 함께 둡니다. */
+#googleCard{grid-column:1/-1}
+#googleCard input[type=url],#googleCard input[type=password]{
+  width:100%;padding:10px 13px;border:2px solid var(--line);border-radius:11px;
+  font-size:13.5px;font-family:inherit;background:#fff;color:var(--ink)}
+#googleCard input[type=url]{font-family:ui-monospace,Consolas,"D2Coding",monospace;font-size:12.5px}
+#googleCard input:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px rgba(31,157,85,.16)}
+#googleCard .meta{margin-top:0;border-top:none;padding:9px 12px;background:#f2ede0;
+  border:1px solid var(--line);border-radius:10px;line-height:1.5}
+#saveUncertainBanner{background:#fdf3dc;color:#7a5410;border-bottom-color:var(--amber);line-height:1.9}
+#saveUncertainBanner button{background:var(--amberD);margin:4px 5px;padding:5px 13px}
+#saveUncertainBanner #saveLaterBtn{background:none;color:#7a5410;
+  border:2px solid rgba(122,84,16,.34);padding:3px 11px}
+#saveUncertainMsg{display:block;margin-top:4px;font-size:12.5px;font-weight:700}
+#saveUncertainMsg:empty{display:none}
+.mCard input[type=url],.mCard input[type=password]{
+  width:100%;padding:10px 13px;border:2px solid var(--line);border-radius:11px;
+  font-size:14.5px;font-family:inherit;background:#fff;color:var(--ink)}
+#gSealModal .btn{width:100%;min-height:46px;font-size:14px}
+#gRecModal .setRow label,#gResetModal .setRow label{margin:0}
+#gRecModal .viewSwitch button{padding:6px 12px;font-size:12.5px}
+#recStudentSearch:focus{outline:none;border-color:var(--green)}
+#rsScopes label:has(input:checked){border-color:var(--green);background:#eef7f1}
+</style>
 </head>
 <body>
 <div class="banner" id="fileWarn">⚠ 파일을 직접 열었습니다(file://). GitHub Pages에 배포된 <b>https://</b> 주소를 사용하세요. 이 상태에서는 두 창이 데이터를 공유할 수 없습니다.</div>
 <div class="banner" id="storeWarn">⚠ 이 PC에 임시 저장이 실패했습니다. 변경은 화면에 보이지만 새로고침 시 사라질 수 있습니다. <button id="storeRetry">다시 시도</button></div>
-<div class="banner" id="saveUncertainBanner" style="display:none">⚠ Google 저장 결과를 아직 확정할 수 없습니다. 임시 작업 데이터는 유지됩니다. <button id="saveVerifyBtn">저장 확인</button> <button id="saveRetryBtn">같은 요청 재시도</button> <button id="saveUncertainClose">나중에</button> <span id="saveUncertainMsg"></span></div>
 
 <div id="teacherApp">
   <div class="tHead">
     <div class="brand">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="2" y="3" width="20" height="14" rx="2" fill="#e8a13a"/><rect x="4" y="5" width="16" height="10" rx="1" fill="#123f2e"/><path d="M7 12l3-3 2 2 4-4" stroke="#7ee2a8" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M8 20h8" stroke="#e8a13a" stroke-width="2" stroke-linecap="round"/></svg>
       전자칠판 활동 관리
-      <span class="verPill" id="verPill">v4.0.2</span>
+      <span class="verPill" id="verPill">v4.2.0</span>
     </div>
     <div class="tabs" id="tabs"></div>
     <div class="tActs">
@@ -25,8 +50,8 @@
       <button class="btn ghostL small" id="reconnBtn" style="display:none">학생용 화면 다시 연결</button>
       <button class="btn ghostL small" id="closeStuBtn" style="display:none">학생 창 닫기</button>
       <button class="btn amber" id="openStuBtn">학생용 화면 열기</button>
-      <button class="btn light" id="saveBtn" disabled title="Google 설정을 저장한 뒤 활성화됩니다">저장<span class="tag5">5단계</span></button>
-      <button class="btn light" id="loadBtn" disabled title="Google 설정을 저장한 뒤 활성화됩니다">불러오기<span class="tag5">5단계</span></button>
+      <button class="btn light" id="saveBtn">저장</button>
+      <button class="btn light" id="loadBtn">기록 보기</button>
     </div>
   </div>
   <div class="tMain">
@@ -36,7 +61,6 @@
         <button id="vRoster">학생 명단</button>
         <span class="sp"></span>
         <span class="pill mute" id="dirtyPill">확정 저장 전</span>
-        <span class="pill mute" id="gSavePill">Google 미설정</span>
       </div>
 
       <div id="statusView">
@@ -116,40 +140,6 @@
         ④ 데이터는 이 PC 브라우저에만 저장됩니다 (GitHub 코드에는 포함되지 않음)
       </div>
     </section>
-
-    <section class="card" id="googleCard">
-      <h2>Google 스프레드시트 연동 <span class="pill mute" id="gConnPill">미설정</span></h2>
-
-      <div class="setRow">
-        <label for="gUrl">웹 앱 주소</label>
-        <input id="gUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/...">
-      </div>
-
-      <div class="setRow">
-        <label for="gToken">접근 토큰</label>
-        <input id="gToken" type="password" autocomplete="off" spellcheck="false" placeholder="Apps Script 토큰 시트에 입력한 값">
-      </div>
-
-      <div class="setRow">
-        <button class="btn ghost small" id="gTestBtn" type="button">연결 테스트</button>
-        <button class="btn green small" id="gSaveCfgBtn" type="button">설정 저장</button>
-        <span class="pill mute">코드에 주소·토큰 없음</span>
-      </div>
-
-      <div class="qMsg" id="gMsg" aria-live="polite"></div>
-
-      <div class="setRow">
-        <label>마지막 확정 저장</label>
-        <div class="meta" id="gLastSaved">저장 기록 없음</div>
-      </div>
-
-      <div class="hint">
-        웹 앱 주소와 토큰은 GitHub 코드에 포함되지 않으며, 이 PC 브라우저의 교사용 설정에만 저장됩니다.<br>
-        학생 창에는 Google 설정·주소·토큰이 표시되지 않습니다.<br>
-        저장 요청에는 학생 이름 대신 고유 ID와 번호만 포함합니다. 실제 이름은 로컬 브라우저에만 유지됩니다.<br>
-        저장이 성공했는지 서버 응답으로 확인한 뒤에만 "저장 완료"로 표시합니다.
-      </div>
-    </section>
   </div>
 </div>
 
@@ -221,39 +211,11 @@
   <div class="mRow"><button class="btn ghost" id="cCancel">취소</button><button class="btn danger" id="cOk">삭제</button></div>
 </div></div>
 
-<div class="modal" id="gLoadModal"><div class="mCard wide">
-  <h3>과거 기록 불러오기</h3>
-  <div class="mSub">Google 스프레드시트에 확정 저장된 기록만 조회합니다. 조회 후 현재 작업에 복사하거나 새 작업으로 이어서 수정할 수 있습니다. 기존 확정 기록을 조용히 덮어쓰지 않습니다.</div>
-
-  <div class="setRow">
-    <label for="gLoadDate">날짜</label>
-    <input id="gLoadDate" type="date">
-    <label for="gLoadAct">활동</label>
-    <select id="gLoadAct"><option value="">전체</option></select>
-    <button class="btn ghost small" id="gLoadSearch" type="button">조회</button>
-  </div>
-
-  <div class="tListWrap">
-    <table class="tTable">
-      <thead><tr><th>작업 날짜</th><th>활동 제목</th><th class="cCnt">완료</th><th>마지막 저장</th><th class="cDel"></th></tr></thead>
-      <tbody id="gLoadBody"></tbody>
-    </table>
-  </div>
-
-  <div class="qMsg" id="gLoadMsg" aria-live="polite"></div>
-
-  <div class="mRow">
-    <span class="pill mute" id="gLoadState">조회 전</span>
-    <span class="sp"></span>
-    <button class="btn ghost" id="gLoadClose" type="button">닫기</button>
-  </div>
-</div></div>
-
 <div id="toast" role="status"></div>
 
-<script src="common.js?v=402"></script>
-<script src="google.js?v=402"></script>
-<script src="student.js?v=402"></script>
-<script src="teacher.js?v=402"></script>
+<script src="common.js?v=420"></script>
+<script src="google.js?v=420"></script>
+<script src="student.js?v=420"></script>
+<script src="teacher.js?v=420"></script>
 </body>
 </html>

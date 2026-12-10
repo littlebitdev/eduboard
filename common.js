@@ -1,7 +1,8 @@
 /* common.js — 두 창 공유 유틸 + 학생 버튼 격자 엔진 (전역)
-   버전: 4.0.2 */
+   버전: 4.2.0
+   교사용·학생용 창이 함께 로드합니다. 주소·토큰·명단은 넣지 않습니다. */
 
-var APP_VERSION = "4.0.2";
+var APP_VERSION = "4.2.0";
 
 var IS_STUDENT = (function(){
   try{ return new URLSearchParams(location.search).get('role') === 'student'; }
@@ -11,6 +12,7 @@ var IS_STUDENT = (function(){
 var GOOD = location.protocol === 'https:';
 var ORIGIN = location.origin;
 
+/* ---------- 기본 유틸 ---------- */
 function $(id){ return document.getElementById(id); }
 
 function esc(s){
@@ -60,19 +62,7 @@ function generateUUID(){
   });
 }
 
-function simpleHash(str){
-  var s = String(str == null ? '' : str);
-  function fnv(seed){
-    var h = seed >>> 0;
-    for(var i=0;i<s.length;i++){
-      h ^= s.charCodeAt(i);
-      h = (h + ((h<<1)+(h<<4)+(h<<7)+(h<<8)+(h<<24))) >>> 0;
-    }
-    return ('00000000' + h.toString(16)).slice(-8);
-  }
-  return fnv(0x811c9dc5) + fnv(0x01000193);
-}
-
+/* ---------- 토스트 ---------- */
 var _toastTimer = 0;
 function toast(msg, actLabel, actFn, ms){
   var el = $('toast'); if(!el) return;
@@ -93,7 +83,8 @@ function toast(msg, actLabel, actFn, ms){
 }
 
 /* ---------- 학생 버튼 격자 엔진 ----------
-   작은 미리보기부터 1920px 전자칠판까지 어떤 크기에서도 반드시 그립니다. */
+   작은 미리보기부터 1920px 전자칠판까지 어떤 크기에서도 반드시 그립니다.
+   style.css가 사용하는 --nf --nb --bf --sf --py --px 와 lay-h / lay-v를 설정합니다. */
 function renderGrid(el, v, interactive){
   if(!el || !v) return null;
   var list = v.students || [];
@@ -215,6 +206,7 @@ function renderGrid(el, v, interactive){
     return { cols:best.cols, rows:best.rows, shrunk:shrunk };
   }
 
+  /* 배치 유지 — 완료 상태만 갱신 (터치 press 피드백 보존) */
   var prevMap = el._prev || {}, nextMap = {};
   var btns = el.querySelectorAll('.sBtn');
   for(i=0;i<btns.length;i++){
@@ -237,6 +229,7 @@ function renderGrid(el, v, interactive){
   return { cols:best.cols, rows:best.rows, shrunk:shrunk };
 }
 
+/* ---------- 출처 경고 ---------- */
 (function(){
   var w = $('fileWarn');
   if(w) w.style.display = GOOD ? 'none' : 'block';
