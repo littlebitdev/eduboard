@@ -1,8 +1,8 @@
 /* common.js — 두 창 공유 유틸 + 격자 엔진 + 안전장치 (전역)
-   버전: 4.3.1
+   버전: 4.4.0
    교사용·학생용 창이 함께 로드합니다. 주소·토큰·명단은 넣지 않습니다. */
 
-var APP_VERSION = "4.3.1";
+var APP_VERSION = "4.4.0";
 
 var IS_STUDENT = (function(){
   try{ return new URLSearchParams(location.search).get('role') === 'student'; }
@@ -230,8 +230,7 @@ function renderGrid(el, v, interactive){
 }
 
 /* ================= 안전장치 1 — 교사용 창 닫기 경고 =================
-   미저장 탭이 있거나, 저장 요청이 진행 중이거나, 결과가 불확실하면
-   창을 닫기/새로고침할 때 브라우저 확인 창을 띄웁니다.
+   미저장 탭 / 저장 중 / 결과 불확실 상태면 닫기·새로고침 시 확인 창.
    판별은 teacher.js가 화면에 그려둔 상태를 읽습니다.
    ⚠ teacher.js 수정 시 아래 세 가지를 유지해야 합니다.
      - #tabs .tab.dirty   (미저장 탭)
@@ -262,9 +261,9 @@ function eduboardGuardStudent(){
     root.style.touchAction = 'manipulation';
   }catch(e){}
 
-  function block(type, opts){
+  function block(type){
     document.addEventListener(type, function(e){ e.preventDefault(); },
-      opts || { capture:true, passive:false });
+      { capture:true, passive:false });
   }
   block('contextmenu');
   block('selectstart');

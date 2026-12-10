@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>전자칠판 활동 관리</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=432">
+<link rel="stylesheet" href="style.css?v=440">
 <style>
+/* ===== 저장소 카드 (teacher.js가 동적 생성) ===== */
 #googleCard{grid-column:1/-1}
 #googleCard input[type=url],#googleCard input[type=password]{
   width:100%;padding:10px 13px;border:2px solid var(--line);border-radius:11px;
@@ -15,18 +16,25 @@
 #googleCard input:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px rgba(31,157,85,.16)}
 #googleCard .meta{margin-top:0;border-top:none;padding:9px 12px;background:#f2ede0;
   border:1px solid var(--line);border-radius:10px;line-height:1.5}
+#stSheetSec{grid-column:1/-1;border-top:1px dashed var(--line);padding-top:12px;margin-top:2px}
+#googleCard .radioRow label{font-size:12.5px;font-weight:700}
+
+/* ===== 저장 불확실 배너 ===== */
 #saveUncertainBanner{background:#fdf3dc;color:#7a5410;border-bottom-color:var(--amber);line-height:1.9}
 #saveUncertainBanner button{background:var(--amberD);margin:4px 5px;padding:5px 13px}
 #saveUncertainBanner #saveLaterBtn{background:none;color:#7a5410;
   border:2px solid rgba(122,84,16,.34);padding:3px 11px}
 #saveUncertainMsg{display:block;margin-top:4px;font-size:12.5px;font-weight:700}
 #saveUncertainMsg:empty{display:none}
+
+/* ===== 모달 공통 입력 ===== */
 .mCard input[type=url],.mCard input[type=password]{
   width:100%;padding:10px 13px;border:2px solid var(--line);border-radius:11px;
   font-size:14.5px;font-family:inherit;background:#fff;color:var(--ink)}
 #gSealModal .btn{width:100%;min-height:46px;font-size:14px}
-#recStudentSearch:focus{outline:none;border-color:var(--green)}
 #rsScopes label:has(input:checked){border-color:var(--green);background:#eef7f1}
+#gVerifyModal .tTable td{font-size:12.5px}
+#recStudentSearch:focus{outline:none;border-color:var(--green)}
 #goRoster{padding:3px 9px;font-size:11.5px;min-height:26px;border-width:1.5px;border-radius:8px}
 
 /* ===== 누적 기록 작업대 ===== */
@@ -43,7 +51,7 @@
 #gRecModal .mCard>*{flex:none}
 #gRecModal .rec-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:2px}
 #gRecModal .rec-head h3{margin:0;font-size:17px}
-#gRecModal #recFullBtn{min-height:32px;padding:5px 12px;font-size:12.5px;white-space:nowrap}
+#gRecModal #recFullBtn,#gRecModal #recSrcBtn{min-height:32px;padding:5px 12px;font-size:12.5px;white-space:nowrap}
 #gRecModal .mSub{margin:0;font-size:11.5px;line-height:1.4;color:var(--muted);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #gRecModal .rec-tools{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0}
@@ -81,7 +89,7 @@
     <div class="brand">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="2" y="3" width="20" height="14" rx="2" fill="#e8a13a"/><rect x="4" y="5" width="16" height="10" rx="1" fill="#123f2e"/><path d="M7 12l3-3 2 2 4-4" stroke="#7ee2a8" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M8 20h8" stroke="#e8a13a" stroke-width="2" stroke-linecap="round"/></svg>
       전자칠판 활동 관리
-      <span class="verPill" id="verPill">v4.3.1</span>
+      <span class="verPill" id="verPill">v4.4.0</span>
     </div>
     <div class="tabs" id="tabs"></div>
     <div class="tActs">
@@ -180,7 +188,7 @@
         ① [학생 명단]에서 실제 명단을 먼저 세팅하세요 (이름 + Enter 연속 입력)<br>
         ② [학생용 화면 열기] → 새 창을 전자칠판 모니터로 이동 → 학생 창 [⛶ 전체 화면]<br>
         ③ 학생은 상단의 큰 활동 탭을 눌러 활동·제출 자료를 바꾸며 표시합니다<br>
-        ④ 데이터는 이 PC 브라우저에만 저장됩니다 (GitHub 코드에는 포함되지 않음)
+        ④ 기본은 <b>로컬 전용</b>입니다. 시트 연동은 아래 [저장소] 카드에서 선택하세요
       </div>
     </section>
   </div>
@@ -256,9 +264,9 @@
 
 <div id="toast" role="status"></div>
 
-<script src="common.js?v=432"></script>
-<script src="google.js?v=432"></script>
-<script src="student.js?v=432"></script>
-<script src="teacher.js?v=432"></script>
+<script src="common.js?v=440"></script>
+<script src="google.js?v=440"></script>
+<script src="student.js?v=440"></script>
+<script src="teacher.js?v=440"></script>
 </body>
 </html>
