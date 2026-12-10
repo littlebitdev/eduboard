@@ -1,8 +1,8 @@
-/* common.js — 두 창 공유 유틸 + 학생 버튼 격자 엔진 (전역)
-   버전: 4.2.0
+/* common.js — 두 창 공유 유틸 + 격자 엔진 + 안전장치 (전역)
+   버전: 4.3.1
    교사용·학생용 창이 함께 로드합니다. 주소·토큰·명단은 넣지 않습니다. */
 
-var APP_VERSION = "4.2.0";
+var APP_VERSION = "4.3.1";
 
 var IS_STUDENT = (function(){
   try{ return new URLSearchParams(location.search).get('role') === 'student'; }
@@ -229,8 +229,83 @@ function renderGrid(el, v, interactive){
   return { cols:best.cols, rows:best.rows, shrunk:shrunk };
 }
 
-/* ---------- 출처 경고 ---------- */
+/* ================= 안전장치 1 — 교사용 창 닫기 경고 =================
+   미저장 탭이 있거나, 저장 요청이 진행 중이거나, 결과가 불확실하면
+   창을 닫기/새로고침할 때 브라우저 확인 창을 띄웁니다.
+   판별은 teacher.js가 화면에 그려둔 상태를 읽습니다.
+   ⚠ teacher.js 수정 시 아래 세 가지를 유지해야 합니다.
+     - #tabs .tab.dirty   (미저장 탭)
+     - #saveBtn 텍스트의 "저장 중"
+     - #saveUncertainBanner 의 display
+   브라우저 정책상 문구는 임의로 바꿀 수 없고 기본 안내가 표시됩니다. */
+function eduboardUnsavedState(){
+  var dirtyTabs = document.querySelectorAll('#tabs .tab.dirty').length;
+  var sb = $('saveBtn');
+  var saving = !!(sb && /저장 중/.test(sb.textContent || ''));
+  var banner = $('saveUncertainBanner');
+  var uncertain = !!(banner && banner.style.display && banner.style.display !== 'none');
+  return { dirtyTabs:dirtyTabs, saving:saving, uncertain:uncertain,
+           any:(dirtyTabs > 0 || saving || uncertain) };
+}
+
+/* ================= 안전장치 2 — 학생 창 오조작 차단 =================
+   우클릭 메뉴, 길게 누르기 콜아웃, 텍스트 선택, 드래그,
+   더블탭·핀치 확대, Ctrl+휠 확대를 막습니다.
+   완료 터치(pointerdown)는 영향받지 않습니다. */
+function eduboardGuardStudent(){
+  var root = document.documentElement;
+  try{
+    root.style.webkitTouchCallout = 'none';
+    root.style.webkitUserSelect = 'none';
+    root.style.userSelect = 'none';
+    root.style.webkitTapHighlightColor = 'transparent';
+    root.style.touchAction = 'manipulation';
+  }catch(e){}
+
+  function block(type, opts){
+    document.addEventListener(type, function(e){ e.preventDefault(); },
+      opts || { capture:true, passive:false });
+  }
+  block('contextmenu');
+  block('selectstart');
+  block('dragstart');
+  block('gesturestart');
+  block('gesturechange');
+  block('gestureend');
+
+  /* 더블탭 확대 보조 차단 — 클릭 합성만 막으므로 완료 터치에는 영향 없음 */
+  var lastEnd = 0;
+  document.addEventListener('touchend', function(e){
+    var t = Date.now();
+    if(t - lastEnd < 350) e.preventDefault();
+    lastEnd = t;
+  }, { capture:true, passive:false });
+
+  /* 두 손가락 이동(핀치 확대·스크롤)만 차단, 단일 손가락 터치는 통과 */
+  document.addEventListener('touchmove', function(e){
+    if(e.touches && e.touches.length > 1) e.preventDefault();
+  }, { capture:true, passive:false });
+
+  /* Ctrl + 휠 확대 차단 (레이아웃 틀어짐 방지) */
+  document.addEventListener('wheel', function(e){
+    if(e.ctrlKey) e.preventDefault();
+  }, { capture:true, passive:false });
+}
+
+/* ---------- 초기화 ---------- */
 (function(){
   var w = $('fileWarn');
   if(w) w.style.display = GOOD ? 'none' : 'block';
+
+  if(IS_STUDENT){
+    eduboardGuardStudent();
+  }else{
+    window.addEventListener('beforeunload', function(e){
+      var st = eduboardUnsavedState();
+      if(!st.any) return;
+      e.preventDefault();
+      e.returnValue = '';
+      return '';
+    });
+  }
 })();
