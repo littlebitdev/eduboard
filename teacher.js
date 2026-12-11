@@ -1,5 +1,5 @@
 /* teacher.js — 교사용 창 (유일한 데이터 주인)
-   버전: 4.4.0
+   버전: 4.4.1
    저장소 모드(로컬 기본 / 시트 선택) · 로컬 아카이브(마감 확정) · 이름 스냅샷
    미전송 업로드 · 외부 백업 폴더(FSA) live+월 사본 · 백업 경과일 · persist()
    기록 보기 출처 표시 · 집계 검증(자체/교차) */
@@ -94,6 +94,17 @@ function persistAll(){return new Promise((res,rej)=>{
   const ms=tx.objectStore('marks'); ms.clear();
   Object.values(S.marks).forEach(m=>Object.values(m).forEach(r=>ms.put(r)));
   tx.objectStore('settings').put({key:'app',value:S.settings});
+  tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error);
+  tx.onabort=()=>rej(tx.error||new Error('트랜잭션 중단'));});}
+
+/* 마감 기록(series·archive)을 메모리 내용 그대로 통째로 교체 저장 — 백업 복원·되돌리기에서만 사용 */
+function persistArchiveAll(){return new Promise((res,rej)=>{
+  if(!db){rej(new Error('DB 미준비'));return;}
+  const tx=db.transaction(['series','archive'],'readwrite');
+  const ss=tx.objectStore('series'); ss.clear();
+  Object.keys(seriesMap).forEach(k=>ss.put(seriesMap[k]));
+  const as=tx.objectStore('archive'); as.clear();
+  Object.keys(archiveMap).forEach(k=>Object.keys(archiveMap[k]).forEach(i=>as.put(archiveMap[k][i])));
   tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error);
   tx.onabort=()=>rej(tx.error||new Error('트랜잭션 중단'));});}
 
@@ -316,13 +327,25 @@ $('vRoster').addEventListener('click',()=>setView('roster'));
 $('goRoster').addEventListener('click',()=>setView('roster'));
 
 /* ---------- 되돌리기 ---------- */
-function snapshotAll(){return{
+/* withArchive=true 이면 마감 기록(series·archive)도 함께 담습니다 (백업 복원 되돌리기용) */
+function snapshotAll(withArchive){
+  const snap={
   students:S.students.map(s=>({...s})),tabs:S.tabs.map(t=>({...t})),
   works:JSON.parse(JSON.stringify(S.works)),marks:JSON.parse(JSON.stringify(S.marks)),
-  activeTab:S.settings.activeTab,rosterKind:S.settings.rosterKind,studentCurrentTab:S.studentCurrentTab};}
+  activeTab:S.settings.activeTab,rosterKind:S.settings.rosterKind,studentCurrentTab:S.studentCurrentTab};
+  if(withArchive){
+    snap.series=JSON.parse(JSON.stringify(seriesMap));
+    snap.archive=JSON.parse(JSON.stringify(archiveMap));
+  }
+  return snap;
+}
 function restoreAll(snap){
   S.students=snap.students;S.tabs=snap.tabs;S.works=snap.works;S.marks=snap.marks;
   S.settings.activeTab=snap.activeTab;S.settings.rosterKind=snap.rosterKind;S.studentCurrentTab=snap.studentCurrentTab;
+  if(snap.series){
+    seriesMap=snap.series;archiveMap=snap.archive||{};recData=null;
+    enqueue(async()=>{try{await persistArchiveAll();}catch(e){storageFail(e);}});
+  }
   rSig=null;tSig=null;saveAll();renderTeacher();sendSnapshot();
 }
 function commitChange(msg,snap,quiet){
@@ -455,7 +478,7 @@ function parseRoster(text){
   const out=[];
   String(text).split(/\r?\n/).forEach(line=>{
     const t=line.trim(); if(!t)return;
-    const m=t.match(/^(\d{1,3})\s*[.,)\t]\s*(.+)$/);
+    const m=t.match(/^(\d{1,3})(?:\s*[.,)\t]\s*|\s+)(.+)$/);
     let name=m?m[2].trim():t;
     name=name.split(/[,\t]/)[0].replace(/\s+/g,' ').trim();
     if(name)out.push(name.slice(0,20));
@@ -897,6 +920,7 @@ async function testConnection(){
   if(!HAS_GOOGLE){gMsg('google.js가 없어 테스트할 수 없습니다.','warn');return;}
   const cfg={webAppUrl:$('gUrl').value.trim(),token:$('gToken').value.trim()};
   if(!cfg.webAppUrl||!cfg.token){gMsg('웹 앱 주소와 토큰을 모두 입력하세요.','warn');return;}
+  if(!GoogleSync.isValidWebAppUrl(cfg.webAppUrl)){gMsg('웹 앱 주소 형식이 올바르지 않습니다. https://script.google.com/macros/s/…/exec 로 끝나는 주소여야 합니다.','warn');return;}
   GoogleSync.saveConfig(cfg);
   $('gTestBtn').disabled=true; gMsg('서버에 연결 중입니다…');
   const r=await GoogleSync.testConnection();
@@ -908,6 +932,7 @@ function saveGoogleConfig(){
   if(!HAS_GOOGLE){gMsg('google.js가 없어 저장할 수 없습니다.','warn');return;}
   const cfg={webAppUrl:$('gUrl').value.trim(),token:$('gToken').value.trim()};
   if(!cfg.webAppUrl||!cfg.token){gMsg('웹 앱 주소와 토큰을 모두 입력하세요.','warn');return;}
+  if(!GoogleSync.isValidWebAppUrl(cfg.webAppUrl)){gMsg('웹 앱 주소 형식이 올바르지 않습니다. https://script.google.com/macros/s/…/exec 로 끝나는 주소여야 합니다.','warn');return;}
   const ok=GoogleSync.saveConfig(cfg);
   gMsg(ok?'✓ 이 PC 브라우저에 저장했습니다. [연결 테스트]로 확인하세요.':'✗ 브라우저 저장에 실패했습니다.', ok?'ok':'warn');
   renderStorage();
@@ -1225,18 +1250,30 @@ function computeModel(seriesList,archiveBySeries,resolve){
   return {columns:cols,rows:list,periods:periods,
     record_count:cols.reduce((a,c)=>a+c.target,0)};
 }
+/* 이름 연결: 고유 ID로만 현재 명단과 연결 → 없으면 마감 당시 이름 스냅샷 → 없으면 '(이름 없음)'.
+   번호가 같다고 다른 학생으로 연결하지 않습니다 (번호는 재사용될 수 있음). */
+function snapNameMap(){
+  const m={};
+  Object.keys(archiveMap).forEach(k=>{Object.keys(archiveMap[k]).forEach(i=>{
+    const r=archiveMap[k][i]; if(r.studentName)m[r.studentId]=r.studentName;});});
+  return m;
+}
+function makeResolver(){
+  const byId={}; S.students.forEach(s=>{byId[s.id]=s;});
+  const snaps=snapNameMap();
+  return function(sid,num,snap){
+    const local=byId[sid];
+    if(local)return {name:local.name,matched:true,note:local.active?'':'비활성'};
+    const sn=snap||snaps[sid];
+    if(sn)return {name:sn,matched:false,note:'당시 이름'};
+    return {name:'(이름 없음)',matched:false,note:'명단 없음'};
+  };
+}
 function buildLocalModel(){
-  const byId={},byNum={};
-  S.students.forEach(s=>{byId[s.id]=s;byNum[s.number]=s;});
   const seriesList=Object.keys(seriesMap).map(k=>seriesMap[k]);
   const archiveBySeries={};
   Object.keys(archiveMap).forEach(k=>{archiveBySeries[k]=Object.keys(archiveMap[k]).map(i=>archiveMap[k][i]);});
-  return computeModel(seriesList,archiveBySeries,function(sid,num,snap){
-    const local=byId[sid]||byNum[num];
-    if(local)return {name:local.name,matched:true,note:local.active?'':'비활성'};
-    if(snap)return {name:snap,matched:false,note:'당시 이름'};
-    return {name:'(이름 없음)',matched:false,note:'명단 없음'};
-  });
+  return computeModel(seriesList,archiveBySeries,makeResolver());
 }
 
 /* ================= 누적 기록 (작업대) ================= */
@@ -1366,7 +1403,16 @@ async function loadRecords(){
   let data=null, src=recSrc, note='';
   if(src==='sheet'&&isSheetMode()){
     const r=await GoogleSync.loadMatrix();
-    if(r.success){ data=r; }
+    if(r.success){
+      /* 시트에는 이름이 없으므로, 이 PC 명단(고유 ID)과 연결해서 이름을 붙입니다 */
+      const rs=makeResolver();
+      (r.rows||[]).forEach(x=>{
+        const res=rs(x.student_id,x.student_number,'');
+        x.name=res.name; x.matched=res.matched;
+        x.note=[res.note,x.note].filter(Boolean).join(' · ');
+      });
+      data=r;
+    }
     else { src='local'; data=buildLocalModel(); note='시트 조회 실패 → 이 PC 기준으로 전환: '+(r.message||r.error); }
   }else{
     src='local'; data=buildLocalModel();
@@ -1634,16 +1680,34 @@ async function restoreFromBackupFile(){
   if(text){ applyBackupText(text,'백업 폴더의 live 파일'); return; }
   $('gImportFile').click();
 }
+/* 복원 직전 현재 상태를 백업 폴더에 별도 파일로 남깁니다 (폴더가 연결된 경우에만) */
+async function writePreRestoreCopy(){
+  if(!(dirHandle&&await ensurePerm(dirHandle)))return false;
+  try{
+    const d=new Date();
+    const stamp=d.getFullYear()+pad2(d.getMonth()+1)+pad2(d.getDate())+'_'+pad2(d.getHours())+pad2(d.getMinutes());
+    const f=await dirHandle.getFileHandle('eduboard-before-restore-'+stamp+'.json',{create:true});
+    const w=await f.createWritable(); await w.write(backupJSON()); await w.close();
+    return true;
+  }catch(e){return false;}
+}
 function applyBackupText(text,label){
   let data;
   try{data=JSON.parse(text);}catch(e){toast('✗ JSON을 읽을 수 없습니다.');return;}
   if(!data||!Array.isArray(data.students)||!Array.isArray(data.tabs)){toast('✗ 올바른 백업 파일이 아닙니다.');return;}
-  const snap=snapshotAll();
+  const snap=snapshotAll(true);
   askConfirm('백업 복원 ('+label+')',
-    '백업의 명단·탭·임시 기록·마감 아카이브를 이 PC로 불러옵니다.<br>현재 데이터는 교체됩니다. 계속할까요?',
-    '복원',()=>{
+    '백업의 명단·탭·임시 기록·마감 아카이브를 이 PC로 불러옵니다.<br>현재 데이터는 <b>마감 기록까지 모두</b> 교체됩니다.<br>'+
+    '백업 폴더가 연결되어 있으면 복원 직전 상태를 <b>eduboard-before-restore-날짜.json</b>으로 먼저 남깁니다. 폴더가 없으면 [다운로드]로 지금 상태를 먼저 받아 두세요.<br><br>계속할까요?',
+    '복원',async()=>{
+      const kept=await writePreRestoreCopy();
       S.students=data.students;S.tabs=data.tabs;S.works=data.works||{};S.marks=data.marks||{};
-      if(data.settings)Object.assign(S.settings,data.settings);
+      if(data.settings){
+        const imp=Object.assign({},data.settings);
+        ['pendingSave','lastBackupAt','lastSnapshotMonth','storagePersisted'].forEach(k=>{delete imp[k];});
+        Object.assign(S.settings,imp);
+      }
+      clearPending();resetSaveState();hideUncertain();
       seriesMap={};archiveMap={};
       (data.series||[]).forEach(s=>{seriesMap[s.seriesKey]=s;});
       (data.archive||[]).forEach(r=>{
@@ -1658,15 +1722,12 @@ function applyBackupText(text,label){
       rSig=null;tSig=null;recData=null;
       enqueue(async()=>{
         try{
-          const puts=[];
-          Object.keys(seriesMap).forEach(k=>puts.push(['series',seriesMap[k]]));
-          Object.keys(archiveMap).forEach(k=>{Object.keys(archiveMap[k]).forEach(i=>puts.push(['archive',archiveMap[k][i]]));});
-          if(puts.length)await putMany(puts);
+          await persistArchiveAll();   /* 옛 마감 기록을 비우고 백업 내용으로 통째로 교체 */
           await persistAll();storageOkAgain();
         }catch(e){storageFail(e);}
       });
       renderTeacher();sendSnapshot();setView('roster');
-      toast('✓ 백업을 복원했습니다.','되돌리기',()=>{restoreAll(snap);toast('되돌렸습니다.');},12000);
+      toast('✓ 백업을 복원했습니다.'+(kept?' (복원 직전 상태는 백업 폴더에 남겼습니다)':''),'되돌리기',()=>{restoreAll(snap);toast('되돌렸습니다.');},12000);
     },false);
 }
 function exportBackup(){

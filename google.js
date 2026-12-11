@@ -1,5 +1,5 @@
 /* google.js — Google 스프레드시트 연동 클라이언트
-   버전: 4.2.0 (저장 / 마감 모델)
+   버전: 4.4.1 (저장 / 마감 모델)
    Apps Script 서버 v4.2.0과 통신합니다.
    의존성: common.js (APP_VERSION)
 
@@ -35,9 +35,16 @@ function saveConfig(cfg){
     return true;
   }catch(e){return false;}
 }
+/* 웹 앱 주소는 Google Apps Script 배포 주소(/exec)만 허용합니다.
+   다른 주소로 토큰·기록이 전송되는 것을 막습니다.
+   (개인 계정: /macros/s/…/exec, 학교·기관 계정: /a/macros/도메인/s/…/exec) */
+function isValidWebAppUrl(u){
+  return /^https:\/\/script\.google\.com\/(?:a\/macros\/[A-Za-z0-9.\-]+|macros)\/s\/[A-Za-z0-9_\-]+\/exec$/
+    .test(String(u||'').trim());
+}
 function isConfigValid(){
   var c=getConfig();
-  return !!(c.webAppUrl&&c.token);
+  return !!(c.webAppUrl&&c.token&&isValidWebAppUrl(c.webAppUrl));
 }
 
 /* ---------- UUID (common.js 우선, 없으면 자체 생성) ---------- */
@@ -67,6 +74,10 @@ async function sendAction(action,data,timeoutMs){
   if(!cfg.webAppUrl||!cfg.token){
     return {success:false,error:'GOOGLE_NOT_CONFIGURED',
       message:translateError('GOOGLE_NOT_CONFIGURED')};
+  }
+  if(!isValidWebAppUrl(cfg.webAppUrl)){
+    return {success:false,error:'GOOGLE_BAD_URL',
+      message:translateError('GOOGLE_BAD_URL')};
   }
   var body=JSON.stringify(Object.assign({},data||{},{
     action:action,
@@ -165,6 +176,7 @@ function sendRebuild(){
 function translateError(code){
   var map={
     'GOOGLE_NOT_CONFIGURED':'Google 연동 설정이 아직 없습니다. 교사용 화면의 Google 카드에서 웹 앱 주소와 토큰을 입력하세요.',
+    'GOOGLE_BAD_URL':'웹 앱 주소 형식이 올바르지 않습니다. https://script.google.com/macros/s/…/exec 로 끝나는 주소인지 확인하세요.',
     'TIMEOUT':'서버 응답이 오래 걸립니다. 인터넷 연결을 확인한 뒤 [다시 시도]를 눌러 주세요.',
     'NETWORK_ERROR':'서버에 연결할 수 없습니다. 인터넷 연결을 확인한 뒤 [다시 시도]를 눌러 주세요.',
     'BAD_JSON':'서버가 올바른 응답을 보내지 않았습니다. Apps Script가 최신 버전으로 배포되었는지 확인하세요.',
@@ -189,6 +201,7 @@ window.GoogleSync={
   getConfig:getConfig,
   saveConfig:saveConfig,
   isConfigValid:isConfigValid,
+  isValidWebAppUrl:isValidWebAppUrl,
   testConnection:testConnection,
   sendSave:sendSave,
   loadMatrix:loadMatrix,
