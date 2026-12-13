@@ -68,6 +68,11 @@ background:rgba(255,255,255,.13);color:#e9e4d4;display:flex;gap:7px;align-items:
 .tab:hover:not(.on){background:rgba(255,255,255,.21)}
 .tab.on{background:var(--paper);color:var(--deep)}
 .tab .cnt{font-size:11.5px;opacity:.75;font-variant-numeric:tabular-nums}
+.tab .eye{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;
+margin:-4px -7px -4px 0;opacity:.8;cursor:pointer}
+.tab .eye:hover{background:rgba(0,0,0,.14);opacity:1}
+.tab .eye.off{opacity:1;color:var(--amber)}
+.tab.hid:not(.on){opacity:.66}
 .tab .dot{width:8px;height:8px;border-radius:50%;background:var(--amber);display:none}
 .tab.dirty .dot{display:inline-block}
 .tabAdd{border:2px dashed rgba(255,255,255,.4);background:none;color:#e9e4d4;border-radius:999px;
@@ -382,6 +387,15 @@ font-weight:800;padding:9px 8px;text-align:left;border-bottom:1px solid var(--li
 .cOrd{width:64px}
 .cDate{width:150px}
 .cCnt{width:78px}
+.cEye{width:84px;text-align:center}
+.tTable thead th.cEye{text-align:center}
+.tEye{width:36px;height:30px;border:1.5px solid var(--line);background:#fff;border-radius:8px;color:var(--green);
+display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.tEye:hover{border-color:var(--green);background:#eef7f1}
+.tEye.off{color:var(--amberD);background:var(--warnbg);border-color:var(--amber)}
+.tVisBar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font-size:12.5px;
+font-weight:700;color:var(--muted)}
+.tVisBar .sp{flex:1}
 .dragH{display:inline-flex;align-items:center;justify-content:center;width:24px;height:26px;border-radius:7px;
 color:#a99a80;cursor:grab;font-size:15px;letter-spacing:-2px;user-select:none}
 .dragH:hover{background:#f0e9d8;color:var(--green)}

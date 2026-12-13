@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>전자칠판 활동 관리</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=441">
+<link rel="stylesheet" href="style.css?v=450">
 <style>
 /* ===== 저장소 카드 (teacher.js가 동적 생성) ===== */
 #googleCard{grid-column:1/-1}
@@ -89,7 +89,7 @@
     <div class="brand">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="2" y="3" width="20" height="14" rx="2" fill="#e8a13a"/><rect x="4" y="5" width="16" height="10" rx="1" fill="#123f2e"/><path d="M7 12l3-3 2 2 4-4" stroke="#7ee2a8" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M8 20h8" stroke="#e8a13a" stroke-width="2" stroke-linecap="round"/></svg>
       전자칠판 활동 관리
-      <span class="verPill" id="verPill">v4.4.1</span>
+      <span class="verPill" id="verPill">v4.5.0</span>
     </div>
     <div class="tabs" id="tabs"></div>
     <div class="tActs">
@@ -228,9 +228,15 @@
 <div class="modal" id="tModal"><div class="mCard wide">
   <h3>활동 탭 관리</h3>
   <div class="mSub">제목·날짜를 바꾸면 학생용 화면에 즉시 반영되고 <b>완료 기록은 그대로 유지</b>됩니다. 순서는 왼쪽 손잡이를 끌거나 ▲▼로 바꿉니다. 삭제는 확인 후 <b>되돌리기</b>로 복구할 수 있고, 탭은 최소 1개가 남습니다.</div>
+  <div class="tVisBar">
+    <span id="tVisInfo"></span>
+    <span class="sp"></span>
+    <button type="button" class="btn ghost small" id="tShowAll">모두 보이기</button>
+    <button type="button" class="btn ghost small" id="tShowOnly">교사용 화면 탭만 보이기</button>
+  </div>
   <div class="tListWrap">
     <table class="tTable">
-      <thead><tr><th class="cDrag"></th><th class="cOrd">순서</th><th>활동 제목</th><th class="cDate">작업 날짜</th><th class="cCnt">완료</th><th class="cDel"></th></tr></thead>
+      <thead><tr><th class="cDrag"></th><th class="cOrd">순서</th><th>활동 제목</th><th class="cDate">작업 날짜</th><th class="cEye">학생 화면</th><th class="cCnt">완료</th><th class="cDel"></th></tr></thead>
       <tbody id="tBody"></tbody>
     </table>
   </div>
@@ -264,9 +270,9 @@
 
 <div id="toast" role="status"></div>
 
-<script src="common.js?v=441"></script>
-<script src="google.js?v=441"></script>
-<script src="student.js?v=441"></script>
-<script src="teacher.js?v=441"></script>
+<script src="common.js?v=450"></script>
+<script src="google.js?v=450"></script>
+<script src="student.js?v=450"></script>
+<script src="teacher.js?v=450"></script>
 </body>
 </html>

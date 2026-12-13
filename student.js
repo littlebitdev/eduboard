@@ -34,6 +34,8 @@ function overlay(show, t, m){
 function renderStudentTabs(){
   var el = $('stuTabs');
   if(!view || !view.tabs) return;
+  /* 보여줄 탭이 1개뿐이면 탭 줄 자체를 숨겨 학생이 헷갈리지 않게 함 */
+  el.style.display = view.tabs.length > 1 ? '' : 'none';
   var sig = view.tabs.map(function(t){ return t.id+':'+t.title; }).join('|');
   if(el.dataset.sig !== sig){
     el.dataset.sig = sig;
@@ -57,7 +59,7 @@ function renderStudentTabs(){
 }
 
 function applyView(){
-  if(!view) return;
+  if(!view || view.empty) return;
   $('stuTitle').textContent = view.title;
   $('stuDate').textContent = view.date;
   $('stuDone').textContent = view.done;
@@ -72,7 +74,13 @@ window.addEventListener('message', function(e){
   var d = e.data || {};
   if(d.type==='welcome' || d.type==='state'){
     connected = true; lastPong = now(); view = d.view;
-    applyView(); overlay(false); chip();
+    applyView(); chip();
+    if(view && view.empty){
+      overlay(true,'지금 보여줄 활동이 없습니다','선생님이 활동을 열어 주면 이 화면에 나타납니다.');
+      $('sReconn').style.display = 'none';
+    } else {
+      overlay(false);
+    }
   } else if(d.type==='pong'){
     lastPong = now();
     if(!connected){ connected = true; chip(); overlay(false); }

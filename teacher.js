@@ -1,5 +1,5 @@
 /* teacher.js — 교사용 창 (유일한 데이터 주인)
-   버전: 4.4.1
+   버전: 4.5.0
    저장소 모드(로컬 기본 / 시트 선택) · 로컬 아카이브(마감 확정) · 이름 스냅샷
    미전송 업로드 · 외부 백업 폴더(FSA) live+월 사본 · 백업 경과일 · persist()
    기록 보기 출처 표시 · 집계 검증(자체/교차) */
@@ -131,9 +131,19 @@ const curWork=()=>{const t=curTab();return t?S.works[t.workId]:null;};
 const dirtyCount=()=>S.tabs.filter(t=>S.works[t.workId]&&S.works[t.workId].revision>S.works[t.workId].savedRevision).length;
 const isSheetMode=()=>S.settings.storageMode==='sheet'&&HAS_GOOGLE&&GoogleSync.isConfigValid();
 
+/* 학생 화면에 보이는 탭만 (tab.studentHidden 이 true 면 숨김. 교사용 화면에서는 항상 보임) */
+const studentVisibleTabs=()=>sortedTabs().filter(x=>!x.studentHidden);
+
 function buildView(forStudent){
-  const tabId=(forStudent&&S.studentCurrentTab)?S.studentCurrentTab:S.settings.activeTab;
-  const t=S.tabs.find(x=>x.id===tabId)||sortedTabs()[0];
+  let t;
+  if(forStudent){
+    const vis=studentVisibleTabs();
+    if(!vis.length)return {empty:true,tabs:[],students:[],done:0,total:0,pct:S.settings.pct,palm:S.settings.palm};
+    const pick=id=>vis.find(x=>x.id===id);
+    t=pick(S.studentCurrentTab)||pick(S.settings.activeTab)||vis[0];
+  }else{
+    t=S.tabs.find(x=>x.id===S.settings.activeTab)||sortedTabs()[0];
+  }
   if(!t)return null;
   const w=S.works[t.workId]; if(!w)return null;
   const act=activeStudents(), m=S.marks[w.id]||{}; let done=0;
@@ -142,7 +152,7 @@ function buildView(forStudent){
   const v={tabId:t.id,title:t.title,date:t.date,students:list,done,total:list.length,
     pct:S.settings.pct,palm:S.settings.palm,rev:w.revision};
   if(forStudent){
-    v.tabs=sortedTabs().map(x=>{
+    v.tabs=studentVisibleTabs().map(x=>{
       const xm=S.marks[x.workId]||{};
       return {id:x.id,title:x.title,done:act.filter(s=>xm[s.id]&&xm[s.id].completed).length,total:act.length};
     });
@@ -170,6 +180,30 @@ function requestToggle(sid,tabId){
   });
 }
 
+/* ---------- 학생 화면 표시 / 숨김 ---------- */
+const EYE_ON='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
+
+function saveTabsOnly(){
+  enqueue(async()=>{try{await putMany(S.tabs.map(t=>['tabs',t]));storageOkAgain();}catch(e){storageFail(e);}});
+}
+function visibilityNote(){
+  return studentVisibleTabs().length?'':' (보여줄 탭이 없어 학생 화면에는 안내 문구가 나옵니다)';
+}
+function setTabVisibility(id,show){
+  const t=S.tabs.find(x=>x.id===id); if(!t)return;
+  if(!!t.studentHidden===!show)return;
+  t.studentHidden=!show; tSig=null;
+  saveTabsOnly(); renderTeacher(); sendSnapshot();
+  toast(show?'「'+t.title+'」을 학생 화면에 표시합니다.'
+            :'「'+t.title+'」을 학생 화면에서 숨겼습니다. 교사용 화면에서는 그대로 쓸 수 있습니다.'+visibilityNote());
+}
+function setTabsVisibility(pred,msg){
+  S.tabs.forEach(t=>{t.studentHidden=!pred(t);});
+  tSig=null; saveTabsOnly(); renderTeacher(); sendSnapshot();
+  toast(msg+visibilityNote());
+}
+
 /* ---------- 렌더 ---------- */
 function renderTabs(){
   const el=$('tabs'); el.innerHTML='';
@@ -177,13 +211,18 @@ function renderTabs(){
   sortedTabs().forEach(t=>{
     const w=S.works[t.workId],m=S.marks[t.workId]||{};
     const done=activeStudents().filter(s=>m[s.id]&&m[s.id].completed).length;
+    const hid=!!t.studentHidden;
     const b=document.createElement('button');
-    b.className='tab'+(ct&&t.id===ct.id?' on':'')+((w&&w.revision>w.savedRevision)?' dirty':'');
-    b.innerHTML='<span class="dot" title="확정 저장 안 됨"></span>'+esc(t.title)+' <span class="cnt">'+done+'/'+act+'</span>';
+    b.className='tab'+(ct&&t.id===ct.id?' on':'')+((w&&w.revision>w.savedRevision)?' dirty':'')+(hid?' hid':'');
+    b.innerHTML='<span class="dot" title="확정 저장 안 됨"></span>'+esc(t.title)+' <span class="cnt">'+done+'/'+act+'</span>'+
+      '<span class="eye'+(hid?' off':'')+'" role="button" aria-label="'+esc(t.title)+(hid?' — 학생 화면에서 숨김. 눌러서 표시':' — 학생 화면에 표시 중. 눌러서 숨기기')+'" title="'+(hid?'학생 화면에서 숨김 — 눌러서 표시':'학생 화면에 표시 중 — 눌러서 숨기기')+'">'+(hid?EYE_OFF:EYE_ON)+'</span>';
     b.title=t.title+' ('+t.date+') — 더블클릭하면 탭 관리';
     b.addEventListener('click',()=>{if(S.settings.activeTab===t.id)return;
       S.settings.activeTab=t.id;enqueue(saveSettings);renderTeacher();});
     b.addEventListener('dblclick',openTabMgr);
+    const eye=b.querySelector('.eye');
+    eye.addEventListener('click',ev=>{ev.stopPropagation();setTabVisibility(t.id,!!t.studentHidden);});
+    eye.addEventListener('dblclick',ev=>ev.stopPropagation());
     el.appendChild(b);
   });
   const add=document.createElement('button');
@@ -539,7 +578,7 @@ function renderTabMgr(){
   const list=sortedTabs(), act=activeStudents().length, body=$('tBody');
   const ae=document.activeElement;
   const editing=ae&&body.contains(ae)&&(ae.classList.contains('tTitle')||ae.classList.contains('tDate'));
-  const sig=list.map(t=>t.id+':'+t.title+':'+t.date+':'+t.order).join('|')+'#'+S.settings.activeTab;
+  const sig=list.map(t=>t.id+':'+t.title+':'+t.date+':'+t.order+':'+(t.studentHidden?1:0)).join('|')+'#'+S.settings.activeTab;
   if(sig!==tSig&&!editing){
     tSig=sig;
     body.innerHTML=list.map((t,i)=>{
@@ -553,6 +592,9 @@ function renderTabMgr(){
         '<td><input class="rIn tTitle" type="text" maxlength="30" value="'+esc(t.title)+'" aria-label="활동 제목">'+
         (on?' <span class="tNow">교사용 화면</span>':'')+'</td>'+
         '<td><input class="rIn tDate" type="date" value="'+esc(t.date)+'" aria-label="작업 날짜"></td>'+
+        '<td class="cEye"><button type="button" class="tEye'+(t.studentHidden?' off':'')+'" aria-pressed="'+(t.studentHidden?'false':'true')+'" '+
+        'title="'+(t.studentHidden?'학생 화면에서 숨김 — 눌러서 표시':'학생 화면에 표시 중 — 눌러서 숨기기')+'" '+
+        'aria-label="'+esc(t.title)+(t.studentHidden?' 학생 화면에서 숨김':' 학생 화면에 표시 중')+'">'+(t.studentHidden?EYE_OFF:EYE_ON)+'</button></td>'+
         '<td><span class="tCnt"></span></td>'+
         '<td><button type="button" class="rDel tDel" title="탭 삭제" aria-label="'+esc(t.title)+' 삭제">'+
         '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></td></tr>';
@@ -572,7 +614,14 @@ function renderTabMgr(){
     const c=tr.querySelector('.tCnt'), txt=done+'/'+act;
     if(c&&c.textContent!==txt)c.textContent=txt;
   });
+  const vi=$('tVisInfo');
+  if(vi){const n=studentVisibleTabs().length;vi.textContent='학생 화면에 '+n+'/'+list.length+'개 탭 표시 중';}
 }
+$('tShowAll').addEventListener('click',()=>setTabsVisibility(()=>true,'모든 탭을 학생 화면에 표시합니다.'));
+$('tShowOnly').addEventListener('click',()=>{
+  const ct=curTab(); if(!ct)return;
+  setTabsVisibility(t=>t.id===ct.id,'「'+ct.title+'」 탭만 학생 화면에 표시합니다.');
+});
 
 $('tBody').addEventListener('change',e=>{
   const tr=e.target.closest('tr'); if(!tr)return;
@@ -598,6 +647,7 @@ $('tBody').addEventListener('click',e=>{
   const id=tr.dataset.id, list=sortedTabs(), i=list.findIndex(t=>t.id===id);
   if(e.target.closest('.up')&&i>0){swapOrder(list,i,i-1);return;}
   if(e.target.closest('.down')&&i<list.length-1){swapOrder(list,i,i+1);return;}
+  if(e.target.closest('.tEye')){const t=S.tabs.find(x=>x.id===id);if(t)setTabVisibility(id,!!t.studentHidden);return;}
   if(e.target.closest('.tDel'))deleteTab(id);
 });
 function swapOrder(list,a,b){
@@ -764,8 +814,14 @@ window.addEventListener('message',e=>{
   }
   if(e.source!==studentWin)return;
   if(d.type==='ping'){lastSeen=now();try{studentWin.postMessage({type:'pong',session},ORIGIN);}catch(_){}}
-  else if(d.type==='touch'){lastSeen=now();requestToggle(d.studentId,d.tabId);}
-  else if(d.type==='switchTab'){lastSeen=now();S.studentCurrentTab=d.tabId;sendSnapshot();}
+  else if(d.type==='touch'){lastSeen=now();
+    const tt=S.tabs.find(x=>x.id===d.tabId);
+    if(!tt||tt.studentHidden){sendSnapshot();return;}   /* 숨긴 탭은 학생 터치를 받지 않음 */
+    requestToggle(d.studentId,d.tabId);}
+  else if(d.type==='switchTab'){lastSeen=now();
+    const tt=S.tabs.find(x=>x.id===d.tabId);
+    if(tt&&!tt.studentHidden)S.studentCurrentTab=d.tabId;   /* 숨긴 탭으로는 전환 불가 */
+    sendSnapshot();}
   else if(d.type==='bye'){connected=false;renderConn();}
 });
 setInterval(()=>{if(studentWin&&connected&&now()-lastSeen>5000){connected=false;renderConn();}},1000);
