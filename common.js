@@ -1,8 +1,8 @@
 /* common.js — 두 창 공유 유틸 + 격자 엔진 + 안전장치 (전역)
-   버전: 4.5.3
+   버전: 4.6.0
    교사용·학생용 창이 함께 로드합니다. 주소·토큰·명단은 넣지 않습니다. */
 
-var APP_VERSION = "4.5.3";
+var APP_VERSION = "4.6.0";
 
 var IS_STUDENT = (function(){
   try{ return new URLSearchParams(location.search).get('role') === 'student'; }

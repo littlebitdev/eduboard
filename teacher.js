@@ -1,5 +1,5 @@
 /* teacher.js — 교사용 창 (유일한 데이터 주인)
-   버전: 4.5.3
+   버전: 4.6.0
    저장소 모드(로컬 기본 / 시트 선택) · 로컬 아카이브(마감 확정) · 이름 스냅샷
    미전송 업로드 · 외부 백업 폴더(FSA) live+월 사본 · 백업 경과일 · persist()
    기록 보기 출처 표시 · 집계 검증(자체/교차) */
@@ -116,7 +116,8 @@ function persistArchiveAll(){return new Promise((res,rej)=>{
   tx.onabort=()=>rej(tx.error||new Error('트랜잭션 중단'));});}
 
 function saveAll(){enqueue(async()=>{try{await persistAll();storageOkAgain();}catch(e){storageFail(e);}});}
-async function saveSettings(){await putMany([['settings',{key:'app',value:S.settings}]]);}
+async function saveSettings(){if(!db)return; /* 시작 직후 저장소 준비 전에는 건너뜀 (부팅이 설정을 저장함) */
+  await putMany([['settings',{key:'app',value:S.settings}]]);}
 function storageFail(e){S.storageOk=false;$('storeWarn').style.display='block';console.error(e);}
 function storageOkAgain(){if(!S.storageOk){S.storageOk=true;$('storeWarn').style.display='none';}}
 

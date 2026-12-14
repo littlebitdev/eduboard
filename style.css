@@ -1,5 +1,5 @@
 /* style.css — 전자칠판 활동 관리 전체 스타일 (교사용·학생용 공용)
-   버전: 4.3.1
+   버전: 4.6.0
    - 잔여 파싱 오류 6곳 복구 (box-shadow, transition, grid-template-areas,
      grid-area:name, .nm 선택자, white-space)
    - 학생 창 롱프레스 콜아웃 차단 보강
@@ -421,3 +421,40 @@ font-size:12.5px;font-weight:800;white-space:nowrap}
 .tAct:hover{background:#f0ad4e}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* ===== 도움말 (help.js, 4.6.0) ===== */
+#helpModal{z-index:900}
+#helpModal .helpCard{width:min(920px,96vw);height:min(88vh,860px);max-height:92vh;display:flex;flex-direction:column;gap:10px;padding:18px 22px 14px;overflow:hidden}
+#helpModal .hHead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#helpModal .hHead h3{margin:0;font-size:18px}
+#helpModal .hTabs{display:flex;flex-wrap:wrap;gap:6px}
+#helpModal .hTab{border:2px solid var(--line);background:var(--field);color:var(--ink);border-radius:999px;padding:7px 14px;font-size:13px;font-weight:800}
+#helpModal .hTab.on{background:var(--green);border-color:var(--green);color:#fff}
+#helpModal .hTab:focus-visible{outline:3px solid var(--bright);outline-offset:2px}
+#helpModal .hBody{flex:1 1 auto;min-height:0;overflow:auto;padding:4px 6px 10px 2px;font-size:14.5px;line-height:1.7}
+#helpModal .hBody h4{margin:18px 0 6px;font-size:15.5px;color:var(--deep)}
+#helpModal .hBody h4:first-child{margin-top:4px}
+#helpModal .hBody p{margin:6px 0}
+#helpModal .hBody ul,#helpModal .hBody ol{margin:6px 0 6px 22px}
+#helpModal .hBody li{margin:4px 0}
+#helpModal .hLead{font-size:15px;font-weight:700;color:var(--ink);background:var(--warnbg);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+#helpModal .hSteps{list-style:none;margin:10px 0;counter-reset:hs;padding:0}
+#helpModal .hSteps>li{counter-increment:hs;position:relative;margin:10px 0;padding:10px 14px 10px 52px;border:1px solid var(--line);border-radius:14px;background:var(--field)}
+#helpModal .hSteps>li::before{content:counter(hs);position:absolute;left:12px;top:10px;width:30px;height:30px;border-radius:50%;background:var(--green);color:#fff;font-weight:900;display:flex;align-items:center;justify-content:center}
+#helpModal .hSteps ul{margin-top:4px}
+#helpModal kbd{display:inline-block;padding:1px 8px;border:1.5px solid var(--line);border-bottom-width:3px;border-radius:7px;background:#fff;font:inherit;font-size:13px;font-weight:800;color:var(--deep)}
+#helpModal code{background:#f2ede0;border-radius:5px;padding:1px 6px;font-family:ui-monospace,Consolas,"D2Coding",monospace;font-size:13px}
+#helpModal .hBox{margin:12px 0;padding:10px 14px;border-radius:12px;font-size:14px}
+#helpModal .hBox.ok{background:var(--okbg);color:var(--okink)}
+#helpModal .hBox.warn{background:var(--warnbg);color:var(--warnink);border:1px solid var(--amber)}
+#helpModal .hTable{width:100%;border-collapse:collapse;font-size:13.5px}
+#helpModal .hTable th,#helpModal .hTable td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+#helpModal .hTable th{background:#f2ede0;white-space:nowrap}
+#helpModal .hTable td:first-child{font-weight:800;white-space:nowrap}
+#helpModal .hBig li{margin:8px 0}
+#helpModal .hFoot{font-size:11.5px;color:var(--muted)}
+#helpHint{position:fixed;left:18px;bottom:18px;z-index:800;max-width:300px;background:var(--card);border:2px solid var(--green);border-radius:14px;padding:12px 14px;box-shadow:0 8px 24px rgba(18,63,46,.28);font-size:13.5px;line-height:1.55}
+#helpHint .hHintBtns{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+@media (max-width:760px){
+  #helpModal .helpCard{width:100vw;height:100vh;max-height:100vh;border-radius:0}
+  #helpModal .hTable td:first-child{white-space:normal}
+}
