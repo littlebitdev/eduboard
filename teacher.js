@@ -1,5 +1,5 @@
 /* teacher.js — 교사용 창 (유일한 데이터 주인)
-   버전: 4.5.0
+   버전: 4.5.1
    저장소 모드(로컬 기본 / 시트 선택) · 로컬 아카이브(마감 확정) · 이름 스냅샷
    미전송 업로드 · 외부 백업 폴더(FSA) live+월 사본 · 백업 경과일 · persist()
    기록 보기 출처 표시 · 집계 검증(자체/교차) */
@@ -70,7 +70,14 @@ function openDB(){return new Promise((res,rej)=>{
     if(!d.objectStoreNames.contains('series'))d.createObjectStore('series',{keyPath:'seriesKey'});
     if(!d.objectStoreNames.contains('archive'))d.createObjectStore('archive',{keyPath:['seriesKey','studentId']});
     if(!d.objectStoreNames.contains('handles'))d.createObjectStore('handles',{keyPath:'key'});};
-  r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);});}
+  /* 업그레이드가 다른 창 때문에 막히면 조용히 멈추지 않고 안내합니다 */
+  r.onblocked=()=>{toast('이전 버전의 교사용 창이 열려 있어 저장소 업그레이드가 대기 중입니다. 다른 교사용 창(탭)을 모두 닫아 주세요.',null,null,15000);};
+  r.onsuccess=()=>{
+    const d=r.result;
+    d.onversionchange=()=>{d.close();if(db===d)db=null;
+      toast('다른 창에서 저장소가 업그레이드되었습니다. 이 창을 새로고침(Ctrl+Shift+R)해 주세요.',null,null,15000);};
+    res(d);};
+  r.onerror=()=>rej(r.error);});}
 
 function putMany(pairs){return new Promise((res,rej)=>{
   if(!db){rej(new Error('DB 미준비'));return;}
@@ -415,7 +422,10 @@ function quickAdd(){
   const n=Math.round(Number(numEl.value));
   if(!isFinite(n)||n<1||n>999){qFlash('번호는 1~999 사이로 입력하세요.');numEl.focus();numEl.select();return;}
   if(!nm){qFlash('이름을 입력하세요.');nameEl.focus();return;}
-  const pushed=S.students.filter(s=>s.number>=n);
+  /* 같은 번호가 이미 있을 때만, 그 번호부터 끊김 없이 이어진 구간만 한 칸씩 뒤로 민다 (빈 번호 뒤는 그대로) */
+  const taken=new Set(S.students.map(s=>s.number));
+  let runEnd=n; while(taken.has(runEnd))runEnd++;
+  const pushed=S.students.filter(s=>s.number>=n&&s.number<runEnd);
   pushed.forEach(s=>{s.number+=1;});
   const st={id:'s'+rid(),number:n,name:nm,active:true};
   S.students.push(st);S.settings.rosterKind='real';freshId=st.id;
@@ -529,7 +539,8 @@ function updateBPrev(){
   const names=parseRoster($('bText').value), el=$('bPrev'), mode=bMode();
   if(!names.length){el.textContent='인식된 이름이 없습니다.';el.className='bPrev';return;}
   if(mode==='replace'){
-    el.innerHTML='<b>'+names.length+'명 인식</b> — 전체 교체 시 기존 명단 '+S.students.length+'명과 임시 완료 기록이 사라집니다. (되돌리기 가능)';
+    el.innerHTML='<b>'+names.length+'명 인식</b> — 전체 교체 시 기존 명단 '+S.students.length+'명과 임시 완료 기록이 사라집니다. (되돌리기 가능)'+
+      (Object.keys(seriesMap).length?'<br>⚠ 마감 기록이 있으면 같은 학생이 옛 줄·새 줄로 나뉩니다. 이름 오타 수정은 교체 대신 명단 표에서 직접 고치세요.':'');
     el.className='bPrev warn';
   }else{
     el.innerHTML='<b>'+names.length+'명 인식</b> — '+nextNumber()+'번부터 뒤에 추가됩니다. 기존 명단과 완료 기록은 그대로 유지됩니다.';
@@ -554,7 +565,18 @@ $('bCancel').addEventListener('click',()=>{$('bModal').classList.remove('show');
 $('bOk').addEventListener('click',()=>{
   const names=parseRoster($('bText').value);
   if(!names.length){toast('인식된 이름이 없습니다. 한 줄에 한 명씩 입력하세요.');return;}
-  const mode=bMode(), snap=snapshotAll();
+  const mode=bMode();
+  if(mode==='replace'&&S.students.length&&Object.keys(seriesMap).length){
+    askConfirm('명단 전체 교체',
+      '전체 교체는 모든 학생에게 <b>새 ID</b>를 만듭니다.<br>이미 마감한 기록이 새 명단과 이어지지 않아, 누적 기록에 같은 학생이 <b>옛 줄(당시 이름)과 새 줄</b>로 나뉘어 보입니다.<br><br>'+
+      '새 학년을 시작하는 것이라면 그대로 진행하세요.<br>이름 오타를 고치려는 것이라면 <b>취소</b>하고 명단 표에서 이름을 직접 고치세요.<br>(실행 후 되돌리기 가능)',
+      '전체 교체',()=>applyBulk(names,mode));
+    return;
+  }
+  applyBulk(names,mode);
+});
+function applyBulk(names,mode){
+  const snap=snapshotAll();
   const isVirtual=mode==='replace'&&names.every((nm,i)=>nm===virtualName(i));
   if(mode==='replace'){
     S.students=names.map((nm,i)=>({id:'s'+rid(),number:i+1,name:nm,active:true}));
@@ -567,7 +589,7 @@ $('bOk').addEventListener('click',()=>{
   $('bModal').classList.remove('show');
   commitChange(mode==='replace'?'명단을 '+names.length+'명으로 교체했습니다.':names.length+'명을 추가했습니다.',snap);
   if(view==='roster')$('qName').focus();
-});
+}
 
 /* ---------- 탭 관리 ---------- */
 function openTabMgr(){tSig=null;renderTabMgr();$('tModal').classList.add('show');}
@@ -1139,6 +1161,8 @@ async function sealAndThen(action){
   const puts=writeSealArchive(t,w,payload.records,payload.request_id);
   /* 2) 탭 정리 */
   applySealAction(action,w.id);
+  /* 마감된 묶음에 대한 미확정 [저장] 재시도 정보는 버립니다 (옛 내용이 시트를 덮어쓰는 것 방지) */
+  if(gSave.workId&&gSave.workId===w.id){resetSaveState();clearPending();hideUncertain();}
   /* 3) 로컬 영구 저장 */
   try{ await putMany(puts); }catch(e){ storageFail(e); }
   saveAll();renderTeacher();sendSnapshot();
@@ -2001,8 +2025,42 @@ function requestPersist(){
   }catch(e){}
 }
 
+/* ---------- 교사용 창 중복 방지 ---------- */
+/* 같은 프로그램을 두 창에서 열면 나중에 저장한 쪽이 앞의 변경을 덮어쓰므로, 한 번에 한 창만 허용합니다.
+   (Web Locks 미지원 환경에서는 검사를 건너뜁니다) */
+async function acquireTeacherLock(){
+  if(!(navigator.locks&&navigator.locks.request))return true;
+  for(let i=0;i<5;i++){
+    const got=await new Promise(resolve=>{
+      try{
+        navigator.locks.request('eduboard-teacher-window',{ifAvailable:true},lock=>{
+          if(!lock){resolve(false);return;}
+          resolve(true);
+          return new Promise(()=>{});   /* 이 창이 닫힐 때까지 잠금 유지 */
+        }).catch(()=>resolve(true));
+      }catch(e){resolve(true);}
+    });
+    if(got)return true;
+    await new Promise(r=>setTimeout(r,600));   /* 새로고침 직후 이전 잠금이 풀리길 잠시 기다림 */
+  }
+  return false;
+}
+function showDuplicateBlock(){
+  const d=document.createElement('div');
+  d.setAttribute('role','alertdialog');
+  d.style.cssText='position:fixed;inset:0;z-index:99999;background:#123f2e;color:#f3efe4;display:flex;flex-direction:column;'+
+    'align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center';
+  d.innerHTML='<div style="font-size:22px;font-weight:800">이미 다른 교사용 창이 열려 있습니다</div>'+
+    '<div style="font-size:15px;line-height:1.75;max-width:560px">같은 프로그램을 두 창에서 열면 나중에 저장한 쪽이 앞의 변경을 덮어쓸 수 있어 이 창은 멈춰 두었습니다.<br>'+
+    '다른 교사용 창(탭)을 닫은 뒤 아래 버튼을 눌러 주세요.</div>'+
+    '<button type="button" id="dupRetry" style="padding:11px 22px;font-size:15px;font-weight:800;border:none;border-radius:999px;background:#f3efe4;color:#123f2e;cursor:pointer">다시 확인</button>';
+  document.body.appendChild(d);
+  $('dupRetry').addEventListener('click',()=>location.reload());
+}
+
 /* ---------- 부팅 ---------- */
 (async()=>{
+  if(!await acquireTeacherLock()){showDuplicateBlock();return;}
   renderConn();
   ensureTopButtons();ensureStorageUI();ensureUncertainBanner();ensureSealUI();ensureRecordsUI();ensureResetUI();ensureModeBadge();
   requestPersist();
