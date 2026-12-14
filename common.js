@@ -1,8 +1,8 @@
 /* common.js — 두 창 공유 유틸 + 격자 엔진 + 안전장치 (전역)
-   버전: 4.5.1
+   버전: 4.5.3
    교사용·학생용 창이 함께 로드합니다. 주소·토큰·명단은 넣지 않습니다. */
 
-var APP_VERSION = "4.5.1";
+var APP_VERSION = "4.5.3";
 
 var IS_STUDENT = (function(){
   try{ return new URLSearchParams(location.search).get('role') === 'student'; }
@@ -238,7 +238,10 @@ function renderGrid(el, v, interactive){
      - #saveUncertainBanner 의 display
    브라우저 정책상 문구는 임의로 바꿀 수 없고 기본 안내가 표시됩니다. */
 function eduboardUnsavedState(){
-  var dirtyTabs = document.querySelectorAll('#tabs .tab.dirty').length;
+  /* 이 PC 저장 모드에서는 데이터가 자동 보관되므로 '시트 [저장] 안 함'은 경고 대상이 아님.
+     시트 모드에서만 미저장 탭을 센다. (저장 중·불확실 상태는 항상 경고) */
+  var sheetMode = document.body && document.body.dataset.sheetMode === '1';
+  var dirtyTabs = sheetMode ? document.querySelectorAll('#tabs .tab.dirty').length : 0;
   var sb = $('saveBtn');
   var saving = !!(sb && /저장 중/.test(sb.textContent || ''));
   var banner = $('saveUncertainBanner');

@@ -1,5 +1,5 @@
 /* teacher.js — 교사용 창 (유일한 데이터 주인)
-   버전: 4.5.1
+   버전: 4.5.3
    저장소 모드(로컬 기본 / 시트 선택) · 로컬 아카이브(마감 확정) · 이름 스냅샷
    미전송 업로드 · 외부 백업 폴더(FSA) live+월 사본 · 백업 경과일 · persist()
    기록 보기 출처 표시 · 집계 검증(자체/교차) */
@@ -214,6 +214,7 @@ function setTabsVisibility(pred,msg){
 /* ---------- 렌더 ---------- */
 function renderTabs(){
   const el=$('tabs'); el.innerHTML='';
+  try{document.body.dataset.sheetMode=isSheetMode()?'1':'0';}catch(e){}
   const act=activeStudents().length, ct=curTab();
   sortedTabs().forEach(t=>{
     const w=S.works[t.workId],m=S.marks[t.workId]||{};
@@ -1110,7 +1111,8 @@ function ensureSealUI(){
   m.innerHTML='<div class="mCard">'+
     '<h3>마감</h3>'+
     '<div class="mSub" id="sealInfo"></div>'+
-    '<div class="mSub">마감하면 기록이 <b>이 PC 아카이브에 확정</b>됩니다'+(S.settings.storageMode==='sheet'?' + 시트에도 전송됩니다':'')+'. 마감 후 이 탭을 어떻게 할지 선택하세요.</div>'+
+    '<div class="mSub" id="sealWarn" style="display:none;color:#b3261e;font-weight:700"></div>'+
+    '<div class="mSub" id="sealExplain"></div>'+
     '<div style="display:flex;flex-direction:column;gap:9px;margin-top:6px">'+
       '<button class="btn green" id="sealReset" type="button">마감하고 새 기록 시작</button>'+
       '<button class="btn dangerGhost" id="sealDelete" type="button">마감하고 탭 삭제</button>'+
@@ -1129,7 +1131,14 @@ function openSeal(){
   ensureSealUI();
   const v=buildView(false);
   $('sealInfo').innerHTML='대상: <b>'+esc(t.title)+'</b> · '+esc(t.date)+' · 완료 '+(v?v.done:0)+'/'+(v?v.total:0)+'명';
+  $('sealExplain').innerHTML='마감하면 기록이 <b>이 PC 아카이브에 확정</b>됩니다'+(isSheetMode()?' + 시트에도 전송됩니다':'')+'. 마감 후 이 탭을 어떻게 할지 선택하세요.';
+  const sw=$('sealWarn');
+  if(S.settings.rosterKind==='virtual'){
+    sw.style.display='block';
+    sw.textContent='⚠ 지금 명단은 연습용 가상 명단입니다. 이대로 마감하면 가상 학생의 기록이 확정됩니다. 실제 명단을 먼저 넣었는지 확인하세요.';
+  }else{sw.style.display='none';sw.textContent='';}
   $('sealMsg').textContent='';$('sealMsg').className='qMsg';
+  $('sealReset').disabled=false;$('sealDelete').disabled=false;
   $('gSealModal').classList.add('show');
 }
 function writeSealArchive(t,w,records,requestId){
